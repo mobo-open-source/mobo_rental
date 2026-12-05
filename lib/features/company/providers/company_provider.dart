@@ -78,7 +78,7 @@ class CompanyProvider extends ChangeNotifier {
     final local = const CompanyLocalDataSource();
     try {
       final session = await OdooSessionManager.getCurrentSession();
-      if (session == null || session.userId == null) {
+      if (session == null) {
         // No session -> show local cache if available
         _companies = await local.getAllCompanies();
         _selectedCompanyId = null;
@@ -181,6 +181,26 @@ class CompanyProvider extends ChangeNotifier {
         _companies = await local.getAllCompanies();
         if (_companies.isEmpty) {
           _error = e.toString();
+        } else {
+          // Make sure a company ends up selected even though the server
+          // call failed, otherwise the dropdown shows "Select Company"
+          // despite having a usable cached list.
+          final companyIds = _companies.map((c) => c['id'] as int).toList();
+          if (_selectedCompanyId == null ||
+              !companyIds.contains(_selectedCompanyId)) {
+            final prefs = await SharedPreferences.getInstance();
+            final restoredId = prefs.getInt('selected_company_id');
+            _selectedCompanyId =
+                (restoredId != null && companyIds.contains(restoredId))
+                ? restoredId
+                : companyIds.first;
+          }
+          if (!_selectedAllowedCompanyIds.contains(_selectedCompanyId)) {
+            _selectedAllowedCompanyIds = [
+              ..._selectedAllowedCompanyIds,
+              _selectedCompanyId!,
+            ];
+          }
         }
       } catch (_) {
         _error = e.toString();
@@ -224,6 +244,9 @@ class CompanyProvider extends ChangeNotifier {
   Future<bool> switchCompany(int companyId) async {
     if (_selectedCompanyId == companyId) return true;
 
+    final previousCompanyId = _selectedCompanyId;
+    final previousAllowedIds = List<int>.from(_selectedAllowedCompanyIds);
+
     try {
       _switching = true;
       _error = null;
@@ -260,6 +283,21 @@ class CompanyProvider extends ChangeNotifier {
       HapticsService.success();
       return true;
     } catch (e) {
+      // Roll back the optimistic local state so the UI doesn't keep
+      // showing a company as active when the switch actually failed.
+      _selectedCompanyId = previousCompanyId;
+      _selectedAllowedCompanyIds = previousAllowedIds;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        if (previousCompanyId != null) {
+          await prefs.setInt('selected_company_id', previousCompanyId);
+        }
+        await prefs.setStringList(
+          'selected_allowed_company_ids',
+          previousAllowedIds.map((e) => e.toString()).toList(),
+        );
+      } catch (_) {}
+
       _error = e.toString();
       HapticsService.error();
       notifyListeners();

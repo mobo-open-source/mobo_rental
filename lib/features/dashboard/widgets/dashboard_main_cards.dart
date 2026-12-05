@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:mobo_rental/Core/Widgets/common/textfrom.dart';
 import 'package:shimmer/shimmer.dart';
+
+import 'dashboard_card_style.dart';
 
 Widget dashBordMainCard({
   required String title,
@@ -13,47 +14,71 @@ Widget dashBordMainCard({
   required bool isdark,
   bool? isLoading,
 }) {
+  return dashboardCrossFade(
+    stateKey: isLoading == true,
+    child: _mainCardBody(
+      title: title,
+      amount: amount,
+      subtitle: subtitle,
+      icon: icon,
+      bgColor: bgColor,
+      ontap: ontap,
+      isdark: isdark,
+      isLoading: isLoading,
+    ),
+  );
+}
+
+Widget _mainCardBody({
+  required String title,
+  required String amount,
+  required String subtitle,
+  required Widget icon,
+  required Color bgColor,
+  required VoidCallback ontap,
+  required bool isdark,
+  bool? isLoading,
+}) {
+  final radius = BorderRadius.circular(12);
+
   if (isLoading == true) {
-    final Color baseColor = isdark ? Colors.grey[850]! : Colors.grey.shade300;
+    final Color baseColor = isdark ? Colors.grey[800]! : Colors.grey.shade200;
     final Color highlightColor = isdark
-        ? Colors.grey[600]!
-        : Colors.grey.shade100;
-    final Color blockColor = isdark ? Colors.grey[800]! : Colors.white;
+        ? Colors.grey[700]!
+        : Colors.grey.shade50;
 
-    return InkWell(
-      onTap: ontap,
-      child: Container(
-        decoration: BoxDecoration(
-          color: isdark
-              ? Colors.grey[850]
-              : Theme.of(ctx).colorScheme.secondary,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: isdark
-              ? []
-              : [
-                  BoxShadow(
-                    color: Colors.grey.shade200,
-
-                    blurRadius: 3,
-                    spreadRadius: 3,
+    return Container(
+      decoration: dashboardCardDecoration(isdark),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: radius,
+        child: InkWell(
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+          hoverColor: Colors.transparent,
+          borderRadius: radius,
+          onTap: ontap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Shimmer.fromColors(
+              baseColor: baseColor,
+              highlightColor: highlightColor,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Mirrors the loaded card: value + icon chip, title, caption.
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _shimmerBlock(40, 18, 4),
+                      _shimmerBlock(34, 34, 10),
+                    ],
                   ),
+                  _shimmerBlock(100, 14, 4),
+                  _shimmerBlock(130, 9, 4),
                 ],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Shimmer.fromColors(
-            baseColor: baseColor,
-            highlightColor: highlightColor,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(height: 18, width: 100, color: blockColor),
-                const SizedBox(height: 8),
-                Container(height: 14, width: 120, color: blockColor),
-                const SizedBox(height: 4),
-                Container(height: 9, width: 150, color: blockColor),
-              ],
+              ),
             ),
           ),
         ),
@@ -61,67 +86,75 @@ Widget dashBordMainCard({
     );
   }
 
-  return InkWell(
+  return GestureDetector(
     onTap: ontap,
     child: Container(
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: isdark ? Colors.grey[850] : Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: isdark
-            ? []
-            : [
-                BoxShadow(
-                  color: Colors.grey.shade200,
-                  offset: Offset(1, 2),
-                  blurRadius: 5,
-                  spreadRadius: 3,
-                ),
-              ],
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: isdark
+                ? Colors.black.withOpacity(0.15)
+                : bgColor.withOpacity(0.08),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
+      child: Align(
+        alignment: Alignment.centerLeft,
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Flexible(
+            Expanded(
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      CustomText(
-                        text: amount,
-                        size: 18,
-                        fontweight: FontWeight.w600,
-                        textcolor: isdark ? Colors.white : Colors.black,
-                      ),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: bgColor.withAlpha(isdark ? 80 : 50),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        padding: const EdgeInsets.all(8),
-                        child: icon,
-                      ),
-                    ],
+                  Text(
+                    amount,
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      color: isdark ? Colors.white : Colors.black87,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
                   ),
-                  CustomText(
-                    text: title,
-                    size: 14,
-                    textcolor: isdark
-                        ? Colors.grey[400]!
-                        : Colors.black.withAlpha(190),
-                    fontweight: FontWeight.w500,
+                  const SizedBox(height: 4),
+                  Text(
+                    title.trim(),
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: isdark ? Colors.grey[300] : Colors.grey[700],
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 2,
                   ),
-                  CustomText(
-                    text: subtitle,
-                    size: 9,
-                    textcolor: isdark ? Colors.grey[500]! : Colors.black54,
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle.replaceAll('\n', ' '),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: isdark ? Colors.grey[400] : Colors.grey[600],
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 2,
                   ),
                 ],
               ),
+            ),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: bgColor.withOpacity(isdark ? 0.6 : 0.1),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: icon,
             ),
           ],
         ),
@@ -129,3 +162,12 @@ Widget dashBordMainCard({
     ),
   );
 }
+
+Widget _shimmerBlock(double width, double height, double radius) => Container(
+  width: width,
+  height: height,
+  decoration: BoxDecoration(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(radius),
+  ),
+);

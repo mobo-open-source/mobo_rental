@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobo_rental/shared/widgets/mobo/mobo_button.dart';
 
 /// Reusable quantity input dialog
 class QuantityDialog {
@@ -8,7 +9,7 @@ class QuantityDialog {
     double initialValue = 1.0,
   }) {
     final controller = TextEditingController(text: initialValue.toString());
-    
+
     return showDialog<double>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -23,16 +24,14 @@ class QuantityDialog {
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
+          MoboButtonRow(
+            secondaryLabel: 'Cancel',
+            onSecondary: () => Navigator.pop(ctx),
+            primaryLabel: 'Confirm',
+            onPrimary: () {
               final value = double.tryParse(controller.text);
               Navigator.pop(ctx, value);
             },
-            child: const Text('Confirm'),
           ),
         ],
       ),

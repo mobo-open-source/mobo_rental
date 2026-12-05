@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 
 enum SnackbarType { info, success, warning, error }
 
@@ -11,141 +10,120 @@ class CustomSnackbar {
     SnackbarType type = SnackbarType.info,
     Duration duration = const Duration(seconds: 3),
   }) {
-    _showOverlaySnackbar(context, title, message, type, duration);
+    _showSnackBar(context, title, message, type, duration);
   }
 
-  static void _showOverlaySnackbar(
+  // Was previously built on showDialog(), which pushes the toast as a real
+  // route on the root Navigator. That route could be popped from four
+  // uncoordinated places at once — a delayed auto-dismiss Future, a
+  // Dismissible swipe, the close-icon tap, and the barrier's own
+  // barrierDismissible tap-outside — none aware of the others. If the
+  // dialog was dismissed one way and a second path fired afterwards (e.g.
+  // the delayed Future still pending after a swipe-dismiss), its
+  // Navigator.pop() had nothing left to pop but the actual screen
+  // underneath, popping it and leaving a black screen. ScaffoldMessenger's
+  // SnackBar never touches the Navigator stack, so this can't happen.
+  static void _showSnackBar(
     BuildContext context,
     String title,
     String message,
     SnackbarType type,
     Duration duration,
   ) {
-    try {
-      if (!context.mounted) {
-        return;
-      }
+    if (!context.mounted) {
+      return;
+    }
 
-      bool isDark = false;
-      try {
-        isDark = Theme.of(context).brightness == Brightness.dark;
-      } catch (e) {
-      }
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) {
+      return;
+    }
 
-      final colors = _getColorsForType(type, isDark);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = _getColorsForType(type, isDark);
 
-      showDialog(
-        context: context,
-        barrierDismissible: true,
-        barrierColor: Colors.black.withOpacity(0.1),
-        builder: (dialogContext) {
-          Future.delayed(duration, () {
-            if (dialogContext.mounted) {
-              try {
-                Navigator.of(dialogContext).pop();
-              } catch (e) {
-              }
-            }
-          });
+    messenger.clearSnackBars();
 
-          return Align(
-            alignment: Alignment.bottomCenter,
-            child: Dismissible(
-              key: UniqueKey(),
-              direction: DismissDirection.horizontal,
-              onDismissed: (direction) {
-                if (dialogContext.mounted) {
-                  Navigator.of(dialogContext).pop();
-                }
-              },
-              child: Material(
-                type: MaterialType.transparency,
-                child: Container(
-                  margin: const EdgeInsets.only(
-                    bottom: 100,
-                    left: 16,
-                    right: 16,
-                  ),
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: colors.backgroundColor,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.2),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
+    messenger.showSnackBar(
+      SnackBar(
+        duration: duration,
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        dismissDirection: DismissDirection.horizontal,
+        margin: const EdgeInsets.only(left: 16, right: 16, bottom: 100),
+        content: Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
+          decoration: BoxDecoration(
+            color: colors.backgroundColor,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.2),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: colors.iconBackgroundColor,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(colors.icon, size: 16, color: colors.iconColor),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                        color: Colors.white,
                       ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: colors.iconBackgroundColor,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          colors.icon,
-                          size: 16,
-                          color: colors.iconColor,
-                        ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      message,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark ? Colors.grey[300] : Colors.grey[100],
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              title,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              message,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: isDark
-                                    ? Colors.grey[300]
-                                    : Colors.grey[100],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      GestureDetector(
-                        onTap: () {
-                          if (dialogContext.mounted) {
-                            Navigator.of(dialogContext).pop();
-                          }
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.all(4),
-                          child: Icon(
-                            Icons.close,
-                            size: 16,
-                            color: isDark ? Colors.grey[300] : Colors.grey[100],
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
+                  ],
+                ),
+              ),
+              // 40x40 so the tap target isn't just the 16px glyph.
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => messenger.hideCurrentSnackBar(),
+                child: SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: Icon(
+                    Icons.close,
+                    size: 18,
+                    color: isDark ? Colors.grey[300] : Colors.grey[100],
                   ),
                 ),
               ),
-            ),
-          );
-        },
-      );
-    } catch (e) {
-    }
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   static _SnackbarColors _getColorsForType(SnackbarType type, bool isDark) {

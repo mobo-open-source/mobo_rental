@@ -6,34 +6,21 @@ class StatusBadge extends StatelessWidget {
   final String status;
   final StatusBadgeStyle? style;
 
-  const StatusBadge({
-    super.key,
-    required this.status,
-    this.style,
-  });
+  const StatusBadge({super.key, required this.status, this.style});
 
   /// Factory for transfer states
   factory StatusBadge.transfer(String state) {
-    return StatusBadge(
-      status: state,
-      style: _getTransferStyle(state),
-    );
+    return StatusBadge(status: state, style: _getTransferStyle(state));
   }
 
   /// Factory for order states
   factory StatusBadge.order(String state) {
-    return StatusBadge(
-      status: state,
-      style: _getOrderStyle(state),
-    );
+    return StatusBadge(status: state, style: _getOrderStyle(state));
   }
 
   /// Factory for invoice states
   factory StatusBadge.invoice(String state) {
-    return StatusBadge(
-      status: state,
-      style: _getInvoiceStyle(state),
-    );
+    return StatusBadge(status: state, style: _getInvoiceStyle(state));
   }
 
   static StatusBadgeStyle _getTransferStyle(String state) {
@@ -52,7 +39,7 @@ class StatusBadge extends StatelessWidget {
         );
       case 'confirmed':
         return StatusBadgeStyle(
-          label: 'Waiting',  // Odoo shows 'confirmed' state as 'Waiting'
+          label: 'Waiting', // Odoo shows 'confirmed' state as 'Waiting'
           color: Colors.orange,
           icon: Icons.hourglass_empty,
         );
@@ -76,10 +63,7 @@ class StatusBadge extends StatelessWidget {
           icon: Icons.cancel_outlined,
         );
       default:
-        return StatusBadgeStyle(
-          label: state,
-          color: Colors.grey,
-        );
+        return StatusBadgeStyle(label: state, color: Colors.grey);
     }
   }
 
@@ -117,27 +101,21 @@ class StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final badgeStyle = style ?? StatusBadgeStyle(label: status, color: Colors.grey);
+    final badgeStyle =
+        style ?? StatusBadgeStyle(label: status, color: Colors.grey);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: badgeStyle.color.withOpacity(0.1),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: badgeStyle.color.withOpacity(0.3),
-          width: 1,
-        ),
+        border: Border.all(color: badgeStyle.color.withOpacity(0.3), width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (badgeStyle.icon != null) ...[
-            Icon(
-              badgeStyle.icon,
-              size: 14,
-              color: badgeStyle.color,
-            ),
+            Icon(badgeStyle.icon, size: 14, color: badgeStyle.color),
             const SizedBox(width: 4),
           ],
           Text(
@@ -159,9 +137,5 @@ class StatusBadgeStyle {
   final Color color;
   final IconData? icon;
 
-  const StatusBadgeStyle({
-    required this.label,
-    required this.color,
-    this.icon,
-  });
+  const StatusBadgeStyle({required this.label, required this.color, this.icon});
 }

@@ -5,6 +5,8 @@ import 'package:mobo_rental/features/login/pages/credentials_screen.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/login_provider.dart';
+import '../../../Core/services/rental_access_service.dart';
+import '../../../shared/widgets/snackbars/custom_snackbar.dart';
 
 import 'login_layout.dart';
 
@@ -15,12 +17,18 @@ class ServerSetupScreen extends StatefulWidget {
   final String? initialUrl;
   final String? initialDatabase;
 
+  /// Shown on arrival, for a user sent back here because their sign-in was
+  /// refused — an expired database — rather than because of anything typed on
+  /// this screen.
+  final String? initialError;
+
   const ServerSetupScreen({
     super.key,
     this.isAddingAccount = false,
     this.provider,
     this.initialUrl,
     this.initialDatabase,
+    this.initialError,
   });
 
   @override
@@ -39,6 +47,20 @@ class _ServerSetupScreenState extends State<ServerSetupScreen>
 
   String? inlineError;
 
+  /// A refusal handed to this screen — on arrival, through
+  /// [ServerSetupScreen.initialError], or back from the credentials screen.
+  ///
+  /// Kept apart from [inlineError] on purpose: that one mirrors the provider's
+  /// `errorMessage`, which loading the database list clears — and that load
+  /// starts by itself when the last server is restored, so the message would be
+  /// gone before anyone could read it. Dropped only when the user changes the
+  /// URL, protocol or database.
+  String? _notice;
+
+  /// How long the URL must sit unedited before the server is asked for its
+  /// databases.
+  static const Duration _urlFetchDelay = Duration(seconds: 1);
+
   Timer? _urlDebounce;
 
   bool _awaitingSuggestionSelection = false;
@@ -46,6 +68,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen>
   @override
   void initState() {
     super.initState();
+    _notice = widget.initialError;
     _databaseFadeController = AnimationController(
       duration: const Duration(milliseconds: 300),
       vsync: this,
@@ -54,6 +77,17 @@ class _ServerSetupScreenState extends State<ServerSetupScreen>
     _databaseFadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(parent: _databaseFadeController, curve: Curves.easeInOut),
     );
+
+    // Set by AppEntry when an already-logged-in session fails the
+    // module/access check on resume and gets signed out — surfaced here,
+    // once, instead of as a dialog that would otherwise reappear on every
+    // subsequent app start.
+    final signOutMessage = RentalAccessService.consumePendingSignOutMessage();
+    if (signOutMessage != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) CustomSnackbar.showError(context, signOutMessage);
+      });
+    }
   }
 
   @override
@@ -61,6 +95,26 @@ class _ServerSetupScreenState extends State<ServerSetupScreen>
     _urlDebounce?.cancel();
     _databaseFadeController.dispose();
     super.dispose();
+  }
+
+  /// Restarts the wait before the database list is fetched for the URL as it
+  /// stands then. The one place a typed, pasted or protocol-changed URL turns
+  /// into a fetch, so they can never fetch twice.
+  void _scheduleUrlFetch(LoginProvider provider) {
+    _urlDebounce?.cancel();
+    _urlDebounce = Timer(_urlFetchDelay, () {
+      if (!mounted || _awaitingSuggestionSelection) return;
+      final url = provider.urlController.text.trim();
+      if (url.isEmpty || !provider.isValidUrl(url)) return;
+      if (dbHasError || inlineError != null) {
+        setState(() {
+          dbHasError = false;
+          inlineError = null;
+        });
+        provider.formKey.currentState?.validate();
+      }
+      provider.fetchDatabaseList();
+    });
   }
 
   void _handleDatabaseFetch(LoginProvider provider) {
@@ -71,17 +125,22 @@ class _ServerSetupScreenState extends State<ServerSetupScreen>
     }
   }
 
-  void _goToCredentials(LoginProvider provider) {
-    Navigator.push(
+  Future<void> _goToCredentials(LoginProvider provider) async {
+    // The credentials screen pops with a message when the sign-in was refused
+    // in a way only this screen can act on (an expired database).
+    final notice = await Navigator.push<String>(
       context,
-      MaterialPageRoute(
+      MaterialPageRoute<String>(
         builder: (context) => CredentialsScreen(
           url: provider.getFullUrl(),
           database: provider.database!,
           isAddingAccount: widget.isAddingAccount,
+          fromServerSetup: true,
         ),
       ),
     );
+    if (!mounted) return;
+    setState(() => _notice = notice);
   }
 
   bool _canProceedToCredentials(LoginProvider provider) {
@@ -154,6 +213,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen>
 
                         setState(() {
                           urlHasError = domain.isEmpty;
+                          _notice = null;
 
                           _awaitingSuggestionSelection = false;
                         });
@@ -184,15 +244,17 @@ class _ServerSetupScreenState extends State<ServerSetupScreen>
                           setState(() {
                             _awaitingSuggestionSelection = false;
                             inlineError = null;
+                            _notice = null;
                             dbHasError = false;
                             _shouldValidate = false;
                           });
-                          _urlDebounce?.cancel();
+                          // No fetch here. The controller listener that calls
+                          // this goes on to call onChanged with the protocol
+                          // stripped, which schedules the one debounced fetch.
                           final trimmed = provider.urlController.text.trim();
                           if (trimmed.isNotEmpty &&
                               provider.isValidUrl(trimmed)) {
                             provider.formKey.currentState?.validate();
-                            provider.fetchDatabaseList();
                           }
                         },
                         autovalidateMode: _shouldValidate
@@ -208,64 +270,33 @@ class _ServerSetupScreenState extends State<ServerSetupScreen>
                           return null;
                         },
                         onChanged: (val) {
+                          // The screen's inlineError mirrors this, so clearing
+                          // only the copy lets the next rebuild put it back.
+                          provider.clearError();
+
                           final newUrlHasError = val.isEmpty;
                           if (urlHasError != newUrlHasError ||
                               dbHasError ||
                               inlineError != null ||
+                              _notice != null ||
                               _shouldValidate) {
                             setState(() {
                               urlHasError = newUrlHasError;
                               dbHasError = false;
                               inlineError = null;
+                              _notice = null;
                               _shouldValidate = false;
                             });
                             provider.formKey.currentState?.validate();
                           }
 
-                          _urlDebounce?.cancel();
-                          final trimmed = val.trim();
-                          if (trimmed.isEmpty) {
-                            provider.fetchDatabaseList();
-                          } else {
-                            _urlDebounce = Timer(
-                              const Duration(milliseconds: 700),
-                              () {
-                                if (!mounted) return;
-                                if (_awaitingSuggestionSelection) {
-                                  return;
-                                }
-                                if (provider.isValidUrl(trimmed)) {
-                                  if (dbHasError || inlineError != null) {
-                                    setState(() {
-                                      dbHasError = false;
-                                      inlineError = null;
-                                    });
-                                    provider.formKey.currentState?.validate();
-                                  }
-                                  provider.fetchDatabaseList();
-                                }
-                              },
-                            );
-                          }
+                          _scheduleUrlFetch(provider);
                         },
                         onProtocolChanged: (protocol) {
                           provider.setProtocol(protocol);
+                          if (_notice != null) setState(() => _notice = null);
 
-                          final trimmed = provider.urlController.text.trim();
-                          if (trimmed.isNotEmpty &&
-                              provider.isValidUrl(trimmed)) {
-                            _urlDebounce?.cancel();
-                            _urlDebounce = Timer(
-                              const Duration(milliseconds: 300),
-                              () {
-                                if (!mounted) return;
-                                if (_awaitingSuggestionSelection) {
-                                  return;
-                                }
-                                provider.fetchDatabaseList();
-                              },
-                            );
-                          }
+                          _scheduleUrlFetch(provider);
                         },
                       ),
                     ),
@@ -308,6 +339,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen>
                                               dbHasError =
                                                   (val == null || val.isEmpty);
                                               inlineError = null;
+                                              _notice = null;
                                             });
                                             provider.formKey.currentState
                                                 ?.validate();
@@ -336,7 +368,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen>
                       },
                     ),
 
-                    LoginErrorDisplay(error: inlineError),
+                    LoginErrorDisplay(error: inlineError ?? _notice),
 
                     LoginButton(
                       text: 'Next',
@@ -531,84 +563,97 @@ class _CustomAutocompleteFieldState extends State<_CustomAutocompleteField> {
     final fieldWidth =
         renderBox?.size.width ?? (MediaQuery.of(context).size.width - 48);
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final backgroundColor = isDark ? const Color(0xFF2D2D2D) : Colors.white;
-    final textColor = isDark ? Colors.white : Colors.black87;
-    final hoverColor = isDark
-        ? Colors.white.withOpacity(0.1)
-        : Colors.black.withOpacity(0.05);
+    // The suggestion list is always white, in both light and dark mode.
+    const backgroundColor = Colors.white;
+    const textColor = Colors.black87;
+    final hoverColor = Colors.black.withOpacity(0.05);
 
     _overlayEntry = OverlayEntry(
-      builder: (overlayContext) => Positioned(
-        width: fieldWidth,
-        child: CompositedTransformFollower(
-          link: _layerLink,
-          showWhenUnlinked: false,
-          offset: const Offset(0, 60),
-          child: Material(
-            elevation: 12.0,
-            color: backgroundColor,
-            borderRadius: BorderRadius.circular(12),
-            shadowColor: Colors.black.withOpacity(0.2),
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: isDark
-                      ? Colors.white.withOpacity(0.1)
-                      : Colors.black.withOpacity(0.1),
-                  width: 1,
+      builder: (overlayContext) {
+        // Keep the list above the keyboard: cap its height to the space
+        // between the dropdown's top edge and the top of the keyboard.
+        const dropdownOffset = 60.0;
+        final media = MediaQuery.of(overlayContext);
+        final fieldBox = context.findRenderObject() as RenderBox?;
+        final fieldTop = fieldBox != null && fieldBox.attached
+            ? fieldBox.localToGlobal(Offset.zero).dy
+            : 0.0;
+        final availableHeight =
+            media.size.height -
+            media.viewInsets.bottom -
+            (fieldTop + dropdownOffset) -
+            12;
+        final maxListHeight = availableHeight.clamp(56.0, 240.0);
+
+        return Positioned(
+          width: fieldWidth,
+          child: CompositedTransformFollower(
+            link: _layerLink,
+            showWhenUnlinked: false,
+            offset: const Offset(0, dropdownOffset),
+            child: Material(
+              elevation: 12.0,
+              color: backgroundColor,
+              borderRadius: BorderRadius.circular(12),
+              shadowColor: Colors.black.withOpacity(0.2),
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Colors.black.withOpacity(0.1),
+                    width: 1,
+                  ),
                 ),
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 240),
-                child: ListView.builder(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  shrinkWrap: true,
-                  itemCount: _filteredSuggestions.length,
-                  itemBuilder: (context, index) {
-                    final suggestion = _filteredSuggestions[index];
-                    return InkWell(
-                      onTap: () {
-                        widget.onSuggestionSelected(suggestion);
-                        _hideSuggestions();
-                        _focusNode.unfocus();
-                      },
-                      hoverColor: hoverColor,
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 2,
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 14,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                suggestion,
-                                style: GoogleFonts.manrope(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                  color: textColor,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: maxListHeight),
+                  child: ListView.builder(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    shrinkWrap: true,
+                    itemCount: _filteredSuggestions.length,
+                    itemBuilder: (context, index) {
+                      final suggestion = _filteredSuggestions[index];
+                      return InkWell(
+                        onTap: () {
+                          widget.onSuggestionSelected(suggestion);
+                          _hideSuggestions();
+                          _focusNode.unfocus();
+                        },
+                        hoverColor: hoverColor,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 14,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  suggestion,
+                                  style: GoogleFonts.manrope(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                    color: textColor,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                overflow: TextOverflow.ellipsis,
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {

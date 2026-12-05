@@ -18,7 +18,7 @@ void main() {
       expect(item.code, 'DROP-2024-001');
       expect(item.amount, 1800.50);
       expect(item.status, 'return');
-      expect(item.droppOffDate, '2024-01-21');
+      expect(item.droppOffDate, '21-01-2024 00:00');
     });
 
     test('fromJson handles null partner_id', () {

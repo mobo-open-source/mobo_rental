@@ -44,12 +44,8 @@
 	<string>This app needs camera access to capture photos for rental items and profile pictures.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>This app needs Face ID access for secure biometric authentication.</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>This app needs location access to help you find rentals nearby.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>This app needs location access to help you find rentals nearby.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>This app needs microphone access for video recording features.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>This app needs photos access to select images for rental items and profile pictures.</string>
 	<key>UIApplicationSceneManifest</key>

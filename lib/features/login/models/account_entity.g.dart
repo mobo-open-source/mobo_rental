@@ -136,7 +136,7 @@ const AccountEntitySchema = CollectionSchema(
   getId: _accountEntityGetId,
   getLinks: _accountEntityGetLinks,
   attach: _accountEntityAttach,
-  version: '3.3.0',
+  version: '3.3.2',
 );
 
 int _accountEntityEstimateSize(

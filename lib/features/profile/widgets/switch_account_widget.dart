@@ -11,8 +11,14 @@ import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
 import '../../../Core/services/session_service.dart';
+import '../../../Core/services/secure_storage_service.dart';
 import '../../../Core/services/odoo_session_manager.dart';
+import '../../../Core/services/rental_access_service.dart';
 import '../../../Core/services/biometric_context_service.dart';
+import '../../../Core/utils/database_expiry.dart';
+import '../../../Core/utils/module_missing_dialog.dart';
+import '../../../shared/widgets/dialogs/access_denied_dialog.dart';
+import '../../../shared/widgets/mobo/mobo_button.dart';
 import '../../../shared/widgets/snackbars/custom_snackbar.dart';
 
 import '../../../shared/widgets/odoo_avatar.dart';
@@ -29,24 +35,28 @@ class SwitchAccountWidget extends StatelessWidget {
     return Consumer<SessionService>(
       builder: (context, sessionService, child) {
         final otherAccounts = sessionService.storedAccounts
-            .where(
-              (account) =>
-                  !_isCurrentAccount(account, sessionService) &&
-                  account['serverUrl'] ==
-                      sessionService.currentSession?.serverUrl,
-            )
+            .where((account) => !_isCurrentAccount(account, sessionService))
             .toList();
 
         final accountCount = otherAccounts.length;
 
         return ExpansionTile(
+          // No border: an open ExpansionTile draws a divider line above and
+          // below itself, which showed as extra rules around this row.
+          shape: const Border(),
+          collapsedShape: const Border(),
+          iconColor: Theme.of(context).primaryColor,
+          collapsedIconColor: iconColor,
           leading: HugeIcon(
             icon: HugeIcons.strokeRoundedUserSwitch,
             color: iconColor,
           ),
-          title: const Text(
+          title: Text(
             'Switch Accounts',
-            style: TextStyle(fontWeight: FontWeight.w500),
+            style: TextStyle(
+              color: isDark ? Colors.white : Colors.black87,
+              fontWeight: FontWeight.w500,
+            ),
           ),
           subtitle: Text(
             accountCount > 0
@@ -95,6 +105,7 @@ class SwitchAccountWidget extends StatelessWidget {
           Container(
             width: 60,
             height: 60,
+            alignment: Alignment.center,
             decoration: BoxDecoration(
               color: Theme.of(context).primaryColor.withOpacity(0.1),
               shape: BoxShape.circle,
@@ -138,6 +149,7 @@ class SwitchAccountWidget extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
         color: isCurrent
@@ -147,124 +159,134 @@ class SwitchAccountWidget extends StatelessWidget {
           color: isCurrent
               ? (isDark ? Colors.blue[700]! : Colors.blue[300]!)
               : (isDark ? Colors.grey[700]! : Colors.grey[200]!),
-          width: isCurrent ? 2 : 1,
         ),
       ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: _buildUserAvatar(account, isCurrent, isDark),
-        title: Row(
-          children: [
-            Expanded(
-              child: Text(
-                account['userName'] ?? 'Unknown User',
-                style: TextStyle(
-                  color: isDark ? Colors.white : Colors.black87,
-                  fontSize: 14,
-                  fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w500,
-                ),
-              ),
+      // The ink needs a Material of its own inside the clip, or the press
+      // paints on the page behind the card. No splash or highlight: nothing
+      // flashes or outlines the row when it is tapped.
+      child: Material(
+        color: Colors.transparent,
+        child: Theme(
+          data: Theme.of(context).copyWith(
+            splashFactory: NoSplash.splashFactory,
+            splashColor: Colors.transparent,
+            highlightColor: Colors.transparent,
+            hoverColor: Colors.transparent,
+            focusColor: Colors.transparent,
+          ),
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 8,
             ),
-            if (isCurrent)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.blue[700] : Colors.blue[600],
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.check_circle, size: 14, color: Colors.white),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Current',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 4),
-            Text(
-              account['database'] ?? 'Unknown Database',
-              style: TextStyle(
-                color: isDark ? Colors.grey[400] : Colors.grey[600],
-                fontSize: 12,
-              ),
-            ),
-            if (!isCurrent &&
-                (account['needsReauth']?.toString() == 'true' ||
-                    account['password']?.toString().isEmpty == true))
-              Row(
-                children: [
-                  Icon(
-                    Icons.warning_amber_rounded,
-                    size: 12,
-                    color: Colors.orange[600],
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Needs re-authentication',
+            leading: _buildUserAvatar(account, isCurrent, isDark),
+            title: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    account['userName'] ?? 'Unknown User',
                     style: TextStyle(
-                      color: Colors.orange[600],
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
+                      color: isDark ? Colors.white : Colors.black87,
+                      fontSize: 14,
+                      fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w500,
                     ),
                   ),
-                ],
-              ),
-          ],
-        ),
-        trailing: isCurrent
-            ? null
-            : PopupMenuButton<String>(
-                icon: Icon(
-                  Icons.more_vert,
-                  color: isDark ? Colors.grey[400] : Colors.grey[600],
-                  size: 18,
                 ),
-                onSelected: (value) async {
-                  if (value == 'remove') {
-                    await _removeAccount(context, account, sessionService);
-                  }
-                },
-                itemBuilder: (context) => [
-                  PopupMenuItem<String>(
-                    value: 'remove',
+                if (isCurrent)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isDark ? Colors.blue[700] : Colors.blue[600],
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                     child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          Icons.delete_outline,
-                          size: 18,
-                          color: Colors.red[600],
-                        ),
-                        const SizedBox(width: 8),
+                        Icon(Icons.check_circle, size: 14, color: Colors.white),
+                        const SizedBox(width: 4),
                         Text(
-                          'Remove',
+                          'Current',
                           style: TextStyle(
-                            color: Colors.red[600],
-                            fontSize: 14,
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],
                     ),
                   ),
-                ],
-              ),
-        onTap: isCurrent
-            ? null
-            : () async {
-                await _switchAccount(context, account, sessionService);
-              },
+              ],
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 4),
+                Text(
+                  account['database'] ?? 'Unknown Database',
+                  style: TextStyle(
+                    color: isDark ? Colors.grey[400] : Colors.grey[600],
+                    fontSize: 12,
+                  ),
+                ),
+                if (!isCurrent &&
+                    (account['needsReauth']?.toString() == 'true' ||
+                        account['password']?.toString().isEmpty == true))
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        size: 12,
+                        color: Colors.orange[600],
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Needs re-authentication',
+                        style: TextStyle(
+                          color: Colors.orange[600],
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+            trailing: isCurrent
+                ? null
+                : PopupMenuButton<String>(
+                    position: PopupMenuPosition.under,
+                    icon: Icon(
+                      Icons.more_vert,
+                      color: isDark ? Colors.white : Colors.black,
+                      size: 20,
+                    ),
+                    onSelected: (value) async {
+                      if (value == 'remove') {
+                        await _removeAccount(context, account, sessionService);
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      PopupMenuItem<String>(
+                        value: 'remove',
+                        child: Text(
+                          'Remove',
+                          style: TextStyle(
+                            color: isDark ? Colors.white : Colors.black87,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+            onTap: isCurrent
+                ? null
+                : () async {
+                    await _switchAccount(context, account, sessionService);
+                  },
+          ),
+        ),
       ),
     );
   }
@@ -273,6 +295,7 @@ class SwitchAccountWidget extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.all(16),
       width: double.infinity,
+      height: 48,
       child: ElevatedButton.icon(
         onPressed: () {
           final sessionService = Provider.of<SessionService>(
@@ -293,14 +316,19 @@ class SwitchAccountWidget extends StatelessWidget {
           );
         },
         icon: const HugeIcon(icon: HugeIcons.strokeRoundedUserAdd01, size: 18),
-        label: const Text('Add Account'),
+        label: const Text(
+          'Add Account',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
         style: ElevatedButton.styleFrom(
+          elevation: 0,
+          shadowColor: Colors.transparent,
           backgroundColor: Theme.of(context).primaryColor,
           foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          padding: const EdgeInsets.symmetric(vertical: 16),
+          padding: const EdgeInsets.symmetric(vertical: 12),
         ),
       ),
     );
@@ -361,6 +389,27 @@ class SwitchAccountWidget extends StatelessWidget {
 
     try {
       await _performDirectAccountSwitch(context, account, sessionService);
+    } on RentalModuleMissingException {
+      if (context.mounted) {
+        Navigator.pop(context);
+        // 'OK', not 'Back to Login': the switch was rolled back, so the user
+        // stays signed in on the account they were already using — there is
+        // no login screen for this button to send them to.
+        await showModuleMissingDialog(context, actionLabel: 'OK');
+      }
+    } on RentalAccessDeniedException catch (e) {
+      if (context.mounted) {
+        Navigator.pop(context);
+        showAccessDeniedDialog(context, message: e.message);
+      }
+    } on DatabaseExpiredException {
+      if (context.mounted) {
+        Navigator.pop(context);
+        // A snackbar, not a screen: the switch was rolled back, so the user is
+        // still signed in as the account they were already using and there is
+        // nowhere to send them back to.
+        CustomSnackbar.showError(context, DatabaseExpiredException.message);
+      }
     } catch (e) {
       if (context.mounted) {
         Navigator.pop(context);
@@ -381,7 +430,10 @@ class SwitchAccountWidget extends StatelessWidget {
             protocol = 'http://';
           }
 
-          final result = await Navigator.push<bool>(
+          // TotpPage handles resetting providers and navigating to
+          // AppEntry itself once the code is verified, replacing the
+          // whole stack so there's nothing left to do here on success.
+          final result = await Navigator.push<Object?>(
             context,
             MaterialPageRoute(
               builder: (context) => TotpPage(
@@ -390,17 +442,12 @@ class SwitchAccountWidget extends StatelessWidget {
                 username: username ?? '',
                 password: account['password'] ?? '',
                 protocol: protocol,
+                isAddingAccount: true,
               ),
             ),
           );
-          if (result == true) {
-            if (context.mounted) {
-              resetAllAppProviders(context);
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => AppEntry()),
-              );
-            }
+          if (result == TotpRejection.databaseExpired && context.mounted) {
+            CustomSnackbar.showError(context, DatabaseExpiredException.message);
           }
           return;
         }
@@ -512,33 +559,76 @@ class SwitchAccountWidget extends StatelessWidget {
     final biometricContext = BiometricContextService();
     biometricContext.startAccountOperation('account_switch');
 
+    // Captured before any switch attempt so a module/access denial below
+    // can restore exactly the account that was active, rather than leaving
+    // the rejected one as the current session.
+    final previousSession = sessionService.currentSession;
+
+    // The account being switched to is held in memory only until it has
+    // passed the checks below, so one this app refuses is never written to
+    // the device in place of the account the user is still signed in to.
+    OdooSessionManager.beginProvisionalSession();
+
+    // Module is checked first: a server missing sale_renting is always
+    // reported as that, rather than blamed on the user's own access rights.
+    // Portal/access is only checked once the module is confirmed present.
+    Future<void> enforceAccessOrThrow() async {
+      final accessService = RentalAccessService();
+      final rentalInstalled = await accessService.isRentalModuleInstalled();
+      if (!rentalInstalled) {
+        await OdooSessionManager.discardProvisionalSession(previousSession);
+        throw const RentalModuleMissingException();
+      }
+      final isPortal = await accessService.isPortalUser();
+      if (isPortal) {
+        await OdooSessionManager.discardProvisionalSession(previousSession);
+        throw RentalAccessDeniedException(
+          RentalAccessService.portalUserMessage,
+        );
+      }
+      await OdooSessionManager.commitProvisionalSession();
+    }
+
     try {
       String? password;
       final username =
           account['username']?.toString() ?? account['userName']?.toString();
 
-      if (account.containsKey('sessionId')) {
+      final savedSessionId = await SecureStorageService.instance.getSessionId(
+        SecureStorageService.accountSessionKey(
+          account['userId'] ?? account['id'],
+          account['database'],
+        ),
+      );
+      if (savedSessionId != null && savedSessionId.isNotEmpty) {
         try {
           final success = await OdooSessionManager.loginAndSaveSession(
             serverUrl: account['serverUrl'],
             database: account['database'],
             userLogin: username ?? '',
             password: account['password'] ?? '',
-            sessionId: account['sessionId'],
+            sessionId: savedSessionId,
           );
           if (success) {
+            await enforceAccessOrThrow();
             if (context.mounted) {
               Navigator.pop(context);
               resetAllAppProviders(context);
-              Navigator.push(
+              Navigator.pushAndRemoveUntil(
                 context,
                 MaterialPageRoute(builder: (context) => AppEntry()),
+                (route) => false,
               );
               biometricContext.endAccountOperation('account_switch');
             }
             return;
           }
         } catch (e) {
+          if (e is RentalModuleMissingException ||
+              e is RentalAccessDeniedException ||
+              e is DatabaseExpiredException) {
+            rethrow;
+          }
           final errorMsg = e.toString().toLowerCase();
           if (errorMsg.contains('two-factor') ||
               errorMsg.contains('totp') ||
@@ -565,12 +655,14 @@ class SwitchAccountWidget extends StatelessWidget {
       );
 
       if (success) {
+        await enforceAccessOrThrow();
         if (context.mounted) {
           Navigator.pop(context);
           resetAllAppProviders(context);
-          Navigator.push(
+          Navigator.pushAndRemoveUntil(
             context,
             MaterialPageRoute(builder: (context) => AppEntry()),
+            (route) => false,
           );
           biometricContext.endAccountOperation('account_switch');
         }
@@ -578,6 +670,13 @@ class SwitchAccountWidget extends StatelessWidget {
         throw Exception('Authentication failed');
       }
     } catch (e) {
+      // Covers every way out that isn't a completed switch — a refused
+      // password, an unreachable server, the 2FA hand-off — so the account
+      // the user is still signed in to is the one left active, and the
+      // half-finished attempt is never written to the device. A refusal
+      // raised by the checks above has already discarded its own session;
+      // doing it twice is harmless.
+      await OdooSessionManager.discardProvisionalSession(previousSession);
       biometricContext.endAccountOperation('account_switch');
       rethrow;
     }
@@ -691,30 +790,24 @@ class SwitchAccountWidget extends StatelessWidget {
           style: TextStyle(color: isDark ? Colors.grey[300] : Colors.grey[700]),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(
-              'Cancel',
-              style: TextStyle(
-                color: isDark ? Colors.grey[400] : Colors.grey[600],
-              ),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red[600],
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Remove'),
+          MoboButtonRow(
+            secondaryLabel: 'Cancel',
+            onSecondary: () => Navigator.pop(ctx, false),
+            primaryLabel: 'Remove',
+            onPrimary: () => Navigator.pop(ctx, true),
           ),
         ],
       ),
     );
 
     if (confirmed == true) {
+      // Match on the same userId+serverUrl+database triple used everywhere
+      // else in SessionService — userId alone can collide across servers.
       final accountIndex = sessionService.storedAccounts.indexWhere(
-        (stored) => stored['userId'] == account['userId'],
+        (stored) =>
+            stored['userId'] == account['userId'] &&
+            stored['serverUrl'] == account['serverUrl'] &&
+            stored['database'] == account['database'],
       );
 
       if (accountIndex != -1) {

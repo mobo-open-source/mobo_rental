@@ -3,6 +3,7 @@ import 'package:hugeicons/hugeicons.dart';
 import 'package:mobo_rental/features/rental_orders/models/rental_order_item.dart';
 import 'package:mobo_rental/features/dashboard/models/todays_pickup_model.dart';
 import 'package:mobo_rental/Core/Widgets/common/textfrom.dart';
+import 'package:mobo_rental/shared/search/rental_order_search_catalog.dart';
 
 class DashboardCard extends StatelessWidget {
   final RentalOrderItem item;
@@ -80,35 +81,12 @@ class DashboardCard extends StatelessWidget {
     );
   }
 
-  String _state(String state) {
-    switch (state.toLowerCase()) {
-      case "pickup":
-        return 'Reserved';
-      case "returned":
-        return 'Returned';
-      case "cancel":
-        return 'Cancelled';
-      case "draft":
-        return 'Qutation';
-      default:
-        return '';
-    }
-  }
+  // Same fix as the order card, the detail view, and the other dashboard
+  // cards: this was its own hand-copied switch (spelling 'draft' as
+  // "Qutation", with no 'sent' or 'return' case at all), now delegated to
+  // the one place this vocabulary is defined.
+  String _state(String state) => RentalOrderSearchCatalog.statusLabel(state);
 
-  Color _statusColor(String status) {
-    switch (status.toLowerCase()) {
-      case "sale":
-        return const Color.fromARGB(255, 175, 120, 76);
-      case "pickup":
-        return const Color.fromARGB(255, 91, 156, 7);
-      case "cancel":
-        return const Color.fromARGB(255, 185, 185, 185);
-      case "returned":
-        return const Color.fromARGB(255, 185, 185, 185);
-      case "draft":
-        return const Color.fromARGB(255, 3, 94, 155);
-      default:
-        return Colors.white;
-    }
-  }
+  Color _statusColor(String status) =>
+      RentalOrderSearchCatalog.statusColor(status);
 }

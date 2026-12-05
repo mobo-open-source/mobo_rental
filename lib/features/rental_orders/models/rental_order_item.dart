@@ -1,4 +1,3 @@
-
 import 'package:mobo_rental/features/rental_orders/models/fetched_order_line_model.dart';
 
 class RentalOrderItem {
@@ -15,7 +14,24 @@ class RentalOrderItem {
   final String street;
   final String street2;
   final String city;
+
+  /// The customer address's province. Not the order's state — see
+  /// [orderState], which is the field that name would suggest.
   final String state;
+
+  /// `sale.order.state`: draft, sent, sale, done or cancel.
+  ///
+  /// Kept apart from [state], which is an address field, and from [status],
+  /// which is `rental_status` — the *next action* rather than the order's own
+  /// state.
+  final String orderState;
+
+  /// Whether this order can still be edited.
+  ///
+  /// A quotation only. Odoo locks a confirmed order down — its lines cannot
+  /// even be deleted, per `_unlink_except_confirmed` — and a cancelled one is
+  /// not something to keep working on. `done` is Odoo's locked state.
+  bool get isEditable => orderState == 'draft' || orderState == 'sent';
   final String zip;
   final String country;
   final String code;
@@ -66,6 +82,7 @@ class RentalOrderItem {
     required this.street2,
     required this.city,
     required this.state,
+    this.orderState = 'draft',
     required this.zip,
     required this.country,
     required this.code,
@@ -100,6 +117,24 @@ class RentalOrderItem {
     required this.deliveryCount,
     required this.invoiceCount,
   });
+
+  /// Whether the order asks the customer to pay online.
+  ///
+  /// `require_payment` up to Odoo 19. Odoo 20 removed it: an order asks for
+  /// payment there exactly when it carries a prepayment percentage, which is
+  /// how its own portal decides.
+  static bool _requiresPayment(Map<String, dynamic> order) {
+    if (order.containsKey('require_payment')) {
+      return order['require_payment'] == true;
+    }
+    final percent = order['prepayment_percent'];
+    return percent is num && percent > 0;
+  }
+
+  static bool _logQuoteAvailability(Map<String, dynamic> order) {
+    final value = order['is_pdf_quote_builder_available'];
+    return value ?? false;
+  }
 
   factory RentalOrderItem.fromJson(
     Map<String, dynamic> order, {
@@ -185,11 +220,16 @@ class RentalOrderItem {
       orderDate: _parseOrderDate(order['date_order']),
       deliveryAddress: _parseDeliveryAddress(order['partner_shipping_id']),
       orderLine: const [],
-      isQuoteAvailable: order['is_pdf_quote_builder_available'] ?? false,
+      // Logged rather than guessed at again: whether this comes back true,
+      // false, or missing entirely tells apart the module not being
+      // installed on the server (key absent) from the order's products
+      // genuinely having no quotation documents configured (key present,
+      // false). Remove once the cause is confirmed.
+      isQuoteAvailable: _logQuoteAvailability(order),
       salesperson: safeString(order['user_id']),
       salesTeam: safeString(order['team_id']),
       onlineSignature: order['require_signature'] == true,
-      onlinePayment: order['require_payment'] == true,
+      onlinePayment: _requiresPayment(order),
       reference: safeString(order['client_order_ref']),
       tagIds: getIds(order['tag_ids']),
       fiscalPosition: safeString(order['fiscal_position_id']),
@@ -206,6 +246,7 @@ class RentalOrderItem {
       street2: '',
       city: '',
       state: '',
+      orderState: safeString(order['state'], fallback: 'draft'),
       zip: '',
       country: '',
       signedBy: safeString(order['signed_by']),
@@ -229,6 +270,7 @@ class RentalOrderItem {
     String? street2,
     String? city,
     String? state,
+    String? orderState,
     String? zip,
     String? country,
     String? code,
@@ -275,6 +317,7 @@ class RentalOrderItem {
       street2: street2 ?? this.street2,
       city: city ?? this.city,
       state: state ?? this.state,
+      orderState: orderState ?? this.orderState,
       zip: zip ?? this.zip,
       country: country ?? this.country,
       code: code ?? this.code,

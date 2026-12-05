@@ -29,7 +29,8 @@ class OverlayDropdownField<T> extends StatefulWidget {
   });
 
   @override
-  State<OverlayDropdownField<T>> createState() => _OverlayDropdownFieldState<T>();
+  State<OverlayDropdownField<T>> createState() =>
+      _OverlayDropdownFieldState<T>();
 }
 
 class _OverlayDropdownFieldState<T> extends State<OverlayDropdownField<T>> {
@@ -56,7 +57,8 @@ class _OverlayDropdownFieldState<T> extends State<OverlayDropdownField<T>> {
     if (widget.options.isEmpty) return;
 
     final renderBox = context.findRenderObject() as RenderBox?;
-    final fieldWidth = renderBox?.size.width ?? MediaQuery.of(context).size.width;
+    final fieldWidth =
+        renderBox?.size.width ?? MediaQuery.of(context).size.width;
     final isDark = widget.isDark;
 
     const double itemHeight = 44.0;
@@ -183,7 +185,8 @@ class _OverlayDropdownFieldState<T> extends State<OverlayDropdownField<T>> {
                 });
               }
 
-              final String display = (current != null && current.label.isNotEmpty)
+              final String display =
+                  (current != null && current.label.isNotEmpty)
                   ? current.label
                   : widget.hintText;
               final bool isEmpty = current == null || current.label.isEmpty;
@@ -207,7 +210,9 @@ class _OverlayDropdownFieldState<T> extends State<OverlayDropdownField<T>> {
                       ),
                     ),
                     filled: true,
-                    fillColor: isDark ? const Color(0xFF2A2A2A) : const Color(0xffF8FAFB),
+                    fillColor: isDark
+                        ? const Color(0xFF2A2A2A)
+                        : const Color(0xffF8FAFB),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 14,
@@ -224,9 +229,15 @@ class _OverlayDropdownFieldState<T> extends State<OverlayDropdownField<T>> {
                           style: TextStyle(
                             color: isEmpty
                                 ? (isDark ? Colors.white54 : Colors.grey[600])
-                                : (isDark ? Colors.white70 : const Color(0xff000000)),
-                            fontStyle: isEmpty ? FontStyle.italic : FontStyle.normal,
-                            fontWeight: isEmpty ? FontWeight.w400 : FontWeight.w600,
+                                : (isDark
+                                      ? Colors.white70
+                                      : const Color(0xff000000)),
+                            fontStyle: isEmpty
+                                ? FontStyle.italic
+                                : FontStyle.normal,
+                            fontWeight: isEmpty
+                                ? FontWeight.w400
+                                : FontWeight.w600,
                           ),
                         ),
                       ),

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:mobo_rental/shared/widgets/dialogs/loading_dialog.dart';
+import 'package:mobo_rental/shared/widgets/mobo/mobo_button.dart';
 import 'package:mobo_rental/features/company/providers/company_provider.dart';
 import 'package:mobo_rental/features/profile/providers/profile_provider.dart';
 import 'package:mobo_rental/Core/Widgets/common/loading_dialog.dart';
@@ -18,7 +20,6 @@ import 'package:mobo_rental/features/schedule_rental/screens/scheduled_rental.da
 import 'package:provider/provider.dart';
 import '../Widgets/common/snack_bar.dart';
 import '../services/session_service.dart';
-
 
 /// View model for managing the logout process.
 class LogoutViewModel extends ChangeNotifier {
@@ -49,65 +50,12 @@ class LogoutViewModel extends ChangeNotifier {
                 : Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),
-        actionsPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 12,
-        ),
         actions: [
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => Navigator.of(ctx).pop(false),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: isDark
-                        ? Theme.of(context).primaryColor
-                        : Theme.of(context).primaryColor,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    side:  BorderSide(
-                      color: Theme.of(context).primaryColor, // Outline color
-                      width: 1,
-                    ),
-                  ),
-                  child: const Text(
-                    'Cancel',
-                    style: TextStyle(fontWeight: FontWeight.w500),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: () => Navigator.of(ctx).pop(true),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: isDark
-                        ? Theme.of(context).primaryColor
-                        : Theme.of(context).primaryColor,
-                    foregroundColor: isDark
-                        ? Colors.white
-                        : Theme.of(context).colorScheme.onError,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                    elevation: isDark ? 0 : 3,
-                  ),
-                  child: const Text(
-                    'Log Out',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
-            ],
+          MoboButtonRow(
+            secondaryLabel: 'Cancel',
+            onSecondary: () => Navigator.of(ctx).pop(false),
+            primaryLabel: 'Log Out',
+            onPrimary: () => Navigator.of(ctx).pop(true),
           ),
         ],
       ),
@@ -126,69 +74,25 @@ class LogoutViewModel extends ChangeNotifier {
       barrierDismissible: false,
       builder: (ctx) {
         dialogContext = ctx;
-        final isDark = Theme.of(ctx).brightness == Brightness.dark;
-        final color = isDark ? Colors.white : Theme.of(ctx).colorScheme.primary;
 
         return WillPopScope(
           onWillPop: () async => false,
-          child: Dialog(
-            backgroundColor: isDark ? Colors.grey[900] : Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-            elevation: 8,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      color: Theme.of(
-                        ctx,
-                      ).colorScheme.primary.withOpacity(0.08),
-                      shape: BoxShape.circle,
-                    ),
-                    padding: const EdgeInsets.all(16),
-                    child: context.read<SettingsProvider>().reduceMotion
-                        ? Icon(
-                            Icons.hourglass_empty_rounded,
-                            color: color,
-                            size: 50,
-                          )
-                        : LoadingWidget(
-                            size: 50,
-                            color: color,
-                            variant: LoadingVariant.staggeredDots,
-                          ),
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Logging out...',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white : Colors.black87,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Please wait while we process your request.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: isDark ? Colors.grey[300] : Colors.grey[700],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          child: MoboLoadingDialogBox(
+            title: 'Logging out...',
+            subtitle: 'Please wait while we process your request.',
           ),
         );
       },
     );
 
-    await context.read<SessionService>().logout();
+    // Let the dialog paint, and keep it up long enough to be seen: logout can
+    // finish within a frame or two, and on iOS the loader was never visible.
+    await WidgetsBinding.instance.endOfFrame;
+    final session = context.read<SessionService>();
+    await Future.wait([
+      session.logout(),
+      Future<void>.delayed(const Duration(milliseconds: 800)),
+    ]);
 
     if (dialogContext != null && dialogContext!.mounted) {
       Navigator.of(dialogContext!).pop();

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:mobo_rental/features/dashboard/providers/dashboard_provider.dart';
-import 'package:mobo_rental/features/dashboard/screens/todays_droppoff.dart';
 import 'package:mobo_rental/features/dashboard/widgets/pagination_controllers.dart';
 import 'package:mobo_rental/features/dashboard/widgets/todays_pickup_card.dart';
 import 'package:mobo_rental/Core/Widgets/common/text_styles.dart';
+import 'package:mobo_rental/shared/widgets/mobo/mobo_list_empty_state.dart';
 import 'package:provider/provider.dart';
-import 'package:shimmer/shimmer.dart';
+import 'package:mobo_rental/features/dashboard/widgets/todays_card_shimmer.dart';
 
 class TodaysPickup extends StatefulWidget {
   const TodaysPickup({super.key});
@@ -78,7 +78,7 @@ class _TodaysPickupState extends State<TodaysPickup> {
                           padding: const EdgeInsets.only(bottom: 20),
                           itemCount: 6,
                           itemBuilder: (context, index) =>
-                              shimmerDropOffCard(isDark: isDark),
+                              TodaysCardShimmer(isDark: isDark),
                         )
                       : provider.todaysPickupItem.isNotEmpty
                       ? ListView.builder(
@@ -91,110 +91,15 @@ class _TodaysPickupState extends State<TodaysPickup> {
                             );
                           },
                         )
-                      : NoDataState(
-                          title: 'No Pickups for Today.....!',
-                          messgae: 'Please Come again tommorrow',
-                          icon: [],
+                      : MoboListEmptyState(
+                          entityPlural: 'Pickups',
+                          isFiltered: false,
                         ),
                 ),
               ],
             ),
           );
         },
-      ),
-    );
-  }
-
-  Widget shimmerDropOffCard({required bool isDark}) {
-    final baseColor = isDark ? Colors.grey[800]! : Colors.grey[300]!;
-    final highlightColor = isDark ? Colors.grey[700]! : Colors.grey[100]!;
-    final containerColor = isDark ? Colors.grey[850]! : Colors.white;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: containerColor,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          if (!isDark)
-            BoxShadow(
-              color: Colors.black12,
-              offset: Offset(0, 3),
-              blurRadius: 6,
-              spreadRadius: 1,
-            ),
-        ],
-      ),
-      child: Shimmer.fromColors(
-        baseColor: baseColor,
-        highlightColor: highlightColor,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 100,
-                  height: 20,
-                  decoration: BoxDecoration(
-                    color: baseColor,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                const Spacer(),
-                Container(
-                  width: 60,
-                  height: 20,
-                  decoration: BoxDecoration(
-                    color: baseColor,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Container(
-              width: 200,
-              height: 16,
-              decoration: BoxDecoration(
-                color: baseColor,
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Container(
-                  width: 20,
-                  height: 20,
-                  decoration: BoxDecoration(
-                    color: baseColor,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  width: 120,
-                  height: 16,
-                  decoration: BoxDecoration(
-                    color: baseColor,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Container(
-              width: 80,
-              height: 16,
-              decoration: BoxDecoration(
-                color: baseColor,
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
