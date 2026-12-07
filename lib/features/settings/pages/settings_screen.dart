@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobo_rental/shared/widgets/dialogs/loading_dialog.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:mobo_rental/features/company/providers/company_provider.dart';
 import 'package:mobo_rental/features/customer/providers/customer_provider.dart';
@@ -7,6 +8,7 @@ import 'package:mobo_rental/features/home/provider/navigation_provider.dart';
 import 'package:mobo_rental/features/products/provider/product_provider.dart';
 import 'package:mobo_rental/features/rental_orders/providers/rental_order_provider.dart';
 import 'package:mobo_rental/features/schedule_rental/provider/rental_schedule_provider.dart';
+import 'package:mobo_rental/shared/design/mobo_tokens.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../Core/services/session_service.dart';
@@ -72,8 +74,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _authStatusDescription = description;
         });
       }
-    } catch (e) {
-    }
+    } catch (e) {}
   }
 
   Future<void> _toggleBiometric(bool enabled) async {
@@ -212,54 +213,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final isDark = Theme.of(context).brightness == Brightness.dark;
         return WillPopScope(
           onWillPop: () async => false,
-          child: Dialog(
-            backgroundColor: isDark ? Colors.grey[900] : Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-            elevation: 8,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.primary.withOpacity(0.08),
-                      shape: BoxShape.circle,
-                    ),
-                    padding: const EdgeInsets.all(16),
-                    child: LoadingWidget(
-                      color: isDark
-                          ? Colors.white
-                          : Theme.of(context).colorScheme.primary,
-                      size: 50,
-                      variant: LoadingVariant.fourRotatingDots,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Logging out...',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white : Colors.black87,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Please wait while we process your request.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: isDark ? Colors.grey[300] : Colors.grey[700],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          child: MoboLoadingDialogBox(
+            title: 'Logging out...',
+            subtitle: 'Please wait while we process your request.',
           ),
         );
       },
@@ -319,12 +275,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final textSecondary = isDark ? Colors.grey[400] : Colors.grey[600];
 
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Action items
           ActionTile(
+            settingsStyle: true,
             title: 'Visit Website',
             subtitle: 'www.cybrosys.com',
             icon: HugeIcons.strokeRoundedGlobe02,
@@ -334,6 +291,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           ActionTile(
+            settingsStyle: true,
             title: 'Contact Us',
             subtitle: 'info@cybrosys.com',
             icon: HugeIcons.strokeRoundedMail01,
@@ -342,6 +300,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           if (Theme.of(context).platform == TargetPlatform.android)
             ActionTile(
+              settingsStyle: true,
               title: 'More Apps',
               subtitle: 'View our other apps on Play Store',
               icon: HugeIcons.strokeRoundedPlayStore,
@@ -352,6 +311,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           if (Theme.of(context).platform == TargetPlatform.iOS)
             ActionTile(
+              settingsStyle: true,
               title: 'More Apps',
               subtitle: 'View our other apps on App Store',
               icon: HugeIcons.strokeRoundedAppStore,
@@ -512,8 +472,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             color: isDark ? Colors.white : Colors.black,
           ),
         ),
-        backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
+        backgroundColor: backgroundColor,
         elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
         leading: IconButton(
           onPressed: () => Navigator.of(context).pop(),
           icon: HugeIcon(
@@ -638,7 +600,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     },
                     displayKey: 'name',
                     valueKey: 'code',
-                    lastUpdated: settingsProvider.languagesUpdatedAt,
                   ),
                   OdooDropdownTile(
                     title: 'Currency',
@@ -667,7 +628,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     },
                     displayKey: 'full_name',
                     valueKey: 'name',
-                    lastUpdated: settingsProvider.currenciesUpdatedAt,
                   ),
                   OdooDropdownTile(
                     title: 'Timezone',
@@ -696,7 +656,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     },
                     displayKey: 'name',
                     valueKey: 'code',
-                    lastUpdated: settingsProvider.timezonesUpdatedAt,
                   ),
                 ],
               ),
@@ -729,6 +688,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 icon: HugeIcons.strokeRoundedCustomerSupport,
                 children: [
                   ActionTile(
+                    settingsStyle: true,
                     title: 'Odoo Help Center',
                     subtitle: 'Documentation, guides and resources',
                     icon: HugeIcons.strokeRoundedHelpCircle,
@@ -738,6 +698,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   ActionTile(
+                    settingsStyle: true,
                     title: 'Odoo Support',
                     subtitle: 'Create a ticket with Odoo Support',
                     icon: HugeIcons.strokeRoundedCustomerSupport,
@@ -747,6 +708,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   ActionTile(
+                    settingsStyle: true,
                     title: 'Odoo Community Forum',
                     subtitle: 'Ask the community for help',
                     icon: HugeIcons.strokeRoundedUserGroup,

@@ -23,7 +23,9 @@ class PaginationControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color disabled = isDark ? Colors.white.withOpacity(0.28) : Colors.black.withOpacity(0.28);
+    final Color disabled = isDark
+        ? Colors.white.withOpacity(0.28)
+        : Colors.black.withOpacity(0.28);
     final Color iconActive = theme.primaryColor;
     final Color iconInactive = disabled;
 
@@ -56,7 +58,9 @@ class PaginationControls extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: isDark ? Colors.white.withOpacity(0.9) : const Color(0xFF4B5563),
+              color: isDark
+                  ? Colors.white.withOpacity(0.9)
+                  : const Color(0xFF4B5563),
             ),
           ),
         ),

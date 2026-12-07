@@ -9,6 +9,8 @@ import 'package:mobo_rental/Core/services/session_service.dart';
 import 'package:mobo_rental/Core/services/http_client_override.dart';
 import 'package:mobo_rental/Core/theme/theme_provider.dart';
 import 'package:mobo_rental/features/company/providers/company_provider.dart';
+import 'package:mobo_rental/features/login/pages/app_lock_screen.dart';
+import 'package:mobo_rental/Core/services/biometric_service.dart';
 import 'package:mobo_rental/features/login/pages/credentials_screen.dart';
 import 'package:mobo_rental/features/login/pages/server_setup_screen.dart';
 import 'package:mobo_rental/features/profile/providers/profile_provider.dart';
@@ -33,13 +35,12 @@ import 'Core/services/review_service.dart';
 
 /// The entry point of the Mobo Rental application.
 /// 
-/// Initializes Flutter bindings, sets up global HTTP client overrides 
-/// for SSL bypass, and runs the [MyApp] widget.
+/// Initializes Flutter bindings, sets up global HTTP client defaults,
+/// and runs the [MyApp] widget.
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Apply global HTTP client override to bypass SSL certificate validation
-  // This allows connections to Odoo servers with self-signed certificates
+  // Global HTTP client defaults (timeouts); certificates are verified.
   HttpOverrides.global = CustomHttpOverrides();
 
   runApp(const MyApp());
@@ -56,7 +57,77 @@ class MyApp extends StatefulWidget {
   State<MyApp> createState() => _MyAppState();
 }
 
-class _MyAppState extends State<MyApp> {
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
+  /// How long the app may stay in the background before it asks to unlock again.
+  static const Duration _relockAfter = Duration(seconds: 30);
+
+  DateTime? _backgroundedAt;
+  bool _lockShown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+        // `inactive` is ignored: it also fires for permission dialogs and the
+        // system biometric prompt, which are not the user leaving the app.
+        if (!BiometricService.isAuthenticating) {
+          _backgroundedAt ??= DateTime.now();
+        }
+      case AppLifecycleState.resumed:
+        final since = _backgroundedAt;
+        _backgroundedAt = null;
+        if (since != null && DateTime.now().difference(since) >= _relockAfter) {
+          _lockIfRequired();
+        }
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.detached:
+        break;
+    }
+  }
+
+  /// Puts the lock screen on top of whatever the user was doing, so an
+  /// unfinished form survives the unlock instead of being rebuilt.
+  Future<void> _lockIfRequired() async {
+    if (_lockShown || BiometricService.isAuthenticating) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final enabled = prefs.getBool('biometric_enabled') ?? false;
+      if (!enabled || SessionService.instance.currentSession == null) return;
+
+      final navigator = navigatorKey.currentState;
+      if (navigator == null || _lockShown) return;
+      _lockShown = true;
+      await navigator.push<void>(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (routeContext) => PopScope(
+            canPop: false,
+            child: AppLockScreen(
+              onAuthenticationSuccess: () => Navigator.of(routeContext).pop(),
+            ),
+          ),
+        ),
+      );
+    } catch (_) {
+      // A failure to show the lock must never block the app.
+    } finally {
+      _lockShown = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return MultiProvider(

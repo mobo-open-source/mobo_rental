@@ -61,7 +61,7 @@ class DashboardGreetingCard extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: theme.primaryColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(10),
         boxShadow: [
           BoxShadow(
             color: theme.primaryColor.withOpacity(0.3),
@@ -133,7 +133,6 @@ class DashboardGreetingCard extends StatelessWidget {
                               fontWeight: FontWeight.w400,
                               height: 1.3,
                             ),
-
                           ),
                         ],
                       ),
@@ -153,8 +152,8 @@ class DashboardGreetingCard extends StatelessWidget {
         baseColor: Colors.white.withOpacity(0.3),
         highlightColor: Colors.white.withOpacity(0.6),
         child: Container(
-          width: 56,
-          height: 56,
+          width: 60,
+          height: 60,
           decoration: BoxDecoration(
             color: Colors.white.withOpacity(0.4),
             shape: BoxShape.circle,
@@ -164,8 +163,8 @@ class DashboardGreetingCard extends StatelessWidget {
     }
 
     return Container(
-      width: 56,
-      height: 56,
+      width: 60,
+      height: 60,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(color: Colors.white.withOpacity(0.3), width: 2),

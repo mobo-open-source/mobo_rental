@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:mobo_rental/Core/Widgets/common/textfrom.dart';
 import 'package:mobo_rental/features/rental_orders/providers/rental_order_provider.dart';
 import 'package:provider/provider.dart';
@@ -29,9 +30,6 @@ Widget buildBottomButtons(BuildContext context) {
               },
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 15),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
                 side: BorderSide(
                   color: isDark ? Colors.grey.shade700 : Colors.grey.shade300,
                 ),
@@ -54,9 +52,6 @@ Widget buildBottomButtons(BuildContext context) {
               style: ElevatedButton.styleFrom(
                 backgroundColor: Theme.of(context).primaryColor,
                 padding: const EdgeInsets.symmetric(vertical: 15),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
               ),
               child: const Text("Apply", style: TextStyle(color: Colors.white)),
             ),
@@ -130,65 +125,59 @@ Widget paginationWidget(BuildContext context, RentalOrderProvider provider) {
     mainAxisAlignment: MainAxisAlignment.end,
     children: [
       Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF2B2B2B) : const Color(0xFFF3F4F6),
-          borderRadius: BorderRadius.circular(18),
+          color: isDark ? Colors.grey[800] : Colors.grey[100],
+          borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: isDark
-                ? Colors.white.withOpacity(0.10)
-                : Colors.black.withOpacity(0.05),
+            color: isDark ? Colors.grey[700]! : Colors.grey[300]!,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: isDark
-                  ? Colors.black.withOpacity(0.25)
-                  : Colors.black.withOpacity(0.06),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
         ),
         child: Text(
           '${provider.startIndex}-${provider.endIndex}/${provider.totalCount}',
-          style: theme.textTheme.labelMedium?.copyWith(
+          style: TextStyle(
+            color: isDark ? Colors.white70 : Colors.black87,
+            fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: theme.colorScheme.onSurface,
           ),
         ),
       ),
-      const SizedBox(width: 12),
-      InkWell(
-        onTap: provider.canGoPrevious
-            ? () => provider.previousPage(context)
-            : null,
-        customBorder: const CircleBorder(),
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: Icon(
-            Icons.chevron_left,
-            size: 20,
-            color: provider.canGoPrevious
-                ? theme.colorScheme.primary
-                : disabledColor,
+      if (provider.canGoPrevious || provider.canGoNext) ...[
+        const SizedBox(width: 12),
+        InkWell(
+          onTap: provider.canGoPrevious
+              ? () => provider.previousPage(context)
+              : null,
+          customBorder: const CircleBorder(),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: HugeIcon(
+              icon: HugeIcons.strokeRoundedArrowLeft01,
+              size: 20,
+              color: provider.canGoPrevious
+                  ? theme.colorScheme.primary
+                  : disabledColor,
+            ),
           ),
         ),
-      ),
-      const SizedBox(width: 3),
-      InkWell(
-        onTap: provider.canGoNext ? () => provider.nextPage(context) : null,
-        customBorder: const CircleBorder(),
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: Icon(
-            Icons.chevron_right,
-            size: 20,
-            color: provider.canGoNext
-                ? theme.colorScheme.primary
-                : disabledColor,
+        const SizedBox(width: 3),
+        InkWell(
+          onTap: provider.canGoNext ? () => provider.nextPage(context) : null,
+          customBorder: const CircleBorder(),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: HugeIcon(
+              icon: HugeIcons.strokeRoundedArrowRight01,
+              size: 20,
+              color: provider.canGoNext
+                  ? theme.colorScheme.primary
+                  : disabledColor,
+            ),
           ),
         ),
-      ),
+      ],
     ],
   );
 }

@@ -4,7 +4,7 @@
 ![Dart](https://img.shields.io/badge/Dart-0175C2?style=for-the-badge&logo=dart&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-000000?style=for-the-badge&logo=ios&logoColor=white)
-![Odoo](https://img.shields.io/badge/Odoo-v17%2B-blueviolet?style=for-the-badge&logo=odoo&logoColor=white)
+![Odoo](https://img.shields.io/badge/Odoo-v17%E2%80%9320-blueviolet?style=for-the-badge&logo=odoo&logoColor=white)
 ![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=for-the-badge)
 
 
@@ -21,7 +21,7 @@ Mobo Rental is a feature-rich mobile application built on top of Odoo's Rental m
 ###  Product & Availability
 - **Product Catalog**: Browse the full catalog of rentable products with images, descriptions, and pricing.
 - **Real-Time Availability**: Check product availability and rental pricing before confirming an order.
-- **Barcode Support**: Scan product barcodes for quick lookup and order creation.
+- **Barcode Support**: Search products by barcode and view barcode details on product records.
 - **Carousel Product View**: Visual image carousels for an engaging product browsing experience.
 
 ###  Customer Management
@@ -31,7 +31,7 @@ Mobo Rental is a feature-rich mobile application built on top of Odoo's Rental m
 
 ###  Schedule & Planning
 - **Rental Scheduling**: Schedule rental pickups and returns with date-time pickers.
-- **Map Integration**: View rental locations on an interactive map powered by Flutter Map and Geolocator.
+- **Map Integration**: View rental customer locations on an interactive map powered by Flutter Map and Geolocator.
 - **Location Picker**: Pinpoint delivery and pickup locations directly on the map.
 
 ###  Dashboard & Analytics
@@ -78,7 +78,7 @@ Mobo Rental is built using modern technologies to ensure reliability and perform
 
 ### Prerequisites
 - Flutter SDK (Latest Stable)
-- Odoo Instance (v17 or higher recommended, Rental module enabled)
+- Odoo Instance (v17 to v20, Rental module enabled). Odoo 20 — and the `19.5` series it is developed under — has its own rental data model, partner model and ORM grouping API, and is handled alongside 17–20; the app asks the server which model it has rather than trusting the version number
 - Android Studio or VS Code
 
 ### Installation
@@ -118,7 +118,7 @@ The app may request the following device permissions:
 | Permission | Purpose |
 |---|---|
 | **Internet** | Sync data with the Odoo server |
-| **Camera** | Scan barcodes for product lookup |
+| **Camera** | Take customer profile photos |
 | **Location** | Map-based rental location picking |
 | **Storage / Files** | Cache images and downloaded reports |
 | **Biometrics** | Fingerprint / Face ID authentication |
@@ -177,7 +177,6 @@ Open `ios/Runner.xcworkspace` in Xcode to archive and distribute.
 - [ ] **Invoice & Payment Tracking** — View and manage Odoo invoices linked to rental orders directly in-app
 - [ ] **Product Availability Calendar** — Visual calendar to check rental product availability before booking
 - [ ] **Advanced Dashboard Analytics** — Enhanced charts and KPIs for revenue, utilisation rates, and late returns
-- [ ] **Barcode / QR Scan in Order Creation** — Extend the existing scanner to create/look up rental orders from product barcodes
 - [ ] **Signed Contract Sharing** — Share signed rental contracts (PDF + signature) via email or WhatsApp after confirmation
 - [ ] **Multi-Currency Support** — Full currency selection and display aligned with Odoo's multi-currency rental pricing
 

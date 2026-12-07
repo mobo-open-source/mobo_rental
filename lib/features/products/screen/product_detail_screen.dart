@@ -2,13 +2,18 @@ import 'dart:convert';
 import 'dart:developer';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:mobo_rental/shared/widgets/dialogs/loading_dialog.dart';
 import 'package:hugeicons/hugeicons.dart';
+import 'package:mobo_rental/Core/odoo/odoo_compat.dart';
 import 'package:mobo_rental/Core/services/odoo_session_manager.dart';
+import 'package:mobo_rental/features/products/model/rental_periodicity.dart';
 
+import 'package:mobo_rental/shared/widgets/dialogs/common_dialog.dart';
 import 'package:mobo_rental/shared/widgets/full_image_screen.dart';
 import 'package:mobo_rental/shared/widgets/snackbars/custom_snackbar.dart';
 import 'package:mobo_rental/features/products/provider/currency_provider.dart';
 import 'package:mobo_rental/features/products/provider/product_provider.dart';
+import 'package:mobo_rental/shared/widgets/loaders/detail_skeleton.dart';
 import 'package:mobo_rental/Core/utils/constants/theme/app_theme.dart';
 import 'package:mobo_rental/Core/utils/dashbord_clear_helper.dart';
 import 'package:provider/provider.dart';
@@ -16,13 +21,17 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:loading_animation_widget/loading_animation_widget.dart';
 
+import '../widgets/active_rentals_dialog.dart';
 import 'product_edit_screen.dart';
 
 class ProductDetailsScreen extends StatefulWidget {
   final Map<String, dynamic> product;
   final bool isTest;
-  const ProductDetailsScreen({Key? key, required this.product,  this.isTest =false})
-    : super(key: key);
+  const ProductDetailsScreen({
+    Key? key,
+    required this.product,
+    this.isTest = false,
+  }) : super(key: key);
 
   @override
   State<ProductDetailsScreen> createState() => _ProductDetailsScreenState();
@@ -30,8 +39,30 @@ class ProductDetailsScreen extends StatefulWidget {
 
 class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     with TickerProviderStateMixin {
+  // The product record itself: header, inventory and anything read straight
+  // from it show a shimmer until it arrives.
   bool _isLoading = false;
+  // Each of these is a separate request, so the card it feeds shimmers on its
+  // own and appears as soon as that request is done.
+  bool _loadingTaxes = false;
+  bool _loadingAnalytics = false;
+  bool _loadingRentalCount = false;
+  bool _loadingPricing = false;
+
+  /// The page is one skeleton until the record and every request behind it
+  /// have finished, then the whole page appears together. (Each card used to
+  /// shimmer until its own request ended, so they arrived one after another.)
+  bool get _showSkeleton =>
+      _isLoading ||
+      _loadingTaxes ||
+      _loadingAnalytics ||
+      _loadingRentalCount ||
+      _loadingPricing;
   late AnimationController _fadeController;
+
+  /// Keeps the calendar button from taking focus, whose shade stayed on it
+  /// while the rentals dialog was open.
+  final FocusNode _rentalButtonFocus = FocusNode(canRequestFocus: false);
   late Animation<double> _fadeAnimation;
   Map<String, dynamic>? _loadedProduct;
   List<String> _taxNames = [];
@@ -45,7 +76,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
   // ------------------------------------------
 
   int _rentalCount = 0; // Currently in rent (from template)
+  int? _productId; // The product.product the rental count belongs to
   List<Map<String, dynamic>> _rentalPricing = [];
+
+  // Odoo 20 charges a rental by one periodicity instead of by a list of pricing
+  // rules, so there are no rules to load or list there.
+  final bool _usesPeriodicity = OdooCompat.cached.usesRentPeriodicity;
 
   @override
   void initState() {
@@ -61,16 +97,27 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     _fadeController.forward();
 
     _loadProductDetails();
+
+    // Ask again if the list screen never got a yes: without it the Edit button
+    // stays hidden.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final provider = context.read<ProductProvider>();
+      if (!provider.canCreateProduct) provider.loadPermissions();
+    });
   }
 
   @override
   void dispose() {
     _fadeController.dispose();
+    _rentalButtonFocus.dispose();
     super.dispose();
   }
 
   // ... [Keep _loadRentalPricing existing method] ...
   Future<void> _loadRentalPricing(int productId) async {
+    if (_usesPeriodicity) return;
+
     final productResult = await OdooSessionManager.callKwWithCompany({
       'model': 'product.product',
       'method': 'read',
@@ -129,6 +176,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
 
   // ... [Keep _loadTemplateRentalCount existing method] ...
   Future<void> _loadTemplateRentalCount(int productId) async {
+    _productId = productId;
     try {
       final productResult = await OdooSessionManager.callKwWithCompany({
         'model': 'product.product',
@@ -176,8 +224,36 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     }
   }
 
-  Future<void> _loadProductDetails() async {
-    setState(() => _isLoading = true);
+  /// The rentals behind the calendar badge, in the helpdesk Activities-popup
+  /// layout — see [ActiveRentalsDialog].
+  Future<void> _showActiveRentals(String productName) async {
+    final productId = _productId;
+    if (productId == null) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) =>
+          ActiveRentalsDialog(productId: productId, productName: productName),
+    );
+  }
+
+  /// Runs [change] in a `setState`, unless the screen is already gone.
+  void _update(VoidCallback change) {
+    if (mounted) setState(change);
+  }
+
+  /// [showSkeleton] puts every container back to its shimmer. Pull-to-refresh
+  /// passes false: the pulled indicator already shows progress, and the content
+  /// on screen stays until the fresh data replaces it.
+  Future<void> _loadProductDetails({bool showSkeleton = true}) async {
+    if (showSkeleton) {
+      setState(() {
+        _isLoading = true;
+        _loadingTaxes = true;
+        _loadingAnalytics = true;
+        _loadingRentalCount = true;
+        _loadingPricing = true;
+      });
+    }
 
     try {
       final productId = widget.product['id'];
@@ -198,20 +274,36 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
         final productData = result[0] as Map<String, dynamic>;
         setState(() {
           _loadedProduct = productData;
+          // Header, inventory and the rest are readable now; the cards fed by
+          // the requests below keep their shimmer until their own request ends.
+          _isLoading = false;
         });
 
         await Future.wait([
-          _loadTaxNames(productData),
-          _loadRentalAnalytics(productId), // Changed from _loadSalesAnalytics
-          _loadTemplateRentalCount(productId),
-          _loadRentalPricing(productId),
+          _loadTaxNames(
+            productData,
+          ).whenComplete(() => _update(() => _loadingTaxes = false)),
+          _loadRentalAnalytics(
+            productId,
+          ).whenComplete(() => _update(() => _loadingAnalytics = false)),
+          _loadTemplateRentalCount(
+            productId,
+          ).whenComplete(() => _update(() => _loadingRentalCount = false)),
+          _loadRentalPricing(
+            productId,
+          ).whenComplete(() => _update(() => _loadingPricing = false)),
         ]);
       }
     } catch (e) {
     } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+      // A failed or empty read must not leave any container shimmering.
+      _update(() {
+        _isLoading = false;
+        _loadingTaxes = false;
+        _loadingAnalytics = false;
+        _loadingRentalCount = false;
+        _loadingPricing = false;
+      });
     }
   }
 
@@ -239,8 +331,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           });
         }
       }
-    } catch (e) {
-    }
+    } catch (e) {}
   }
 
   // --- UPDATED: New Rental Analytics Loading Logic ---
@@ -266,8 +357,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
             'product_uom_qty',
             'price_subtotal',
             'create_date',
-            'pickup_date', // Helpful for rental specifics
+            // The rental's start. This asked for `pickup_date`, which no Odoo
+            // release has on an order line — so the whole read was refused and
+            // every figure under Rental Performance stayed at zero.
+            'start_date',
           ],
+          // Newest first, which is what "the first item is the latest" below
+          // relies on.
+          'order': 'id desc',
           'limit': 100,
         },
       });
@@ -279,8 +376,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
 
         // Assuming sorted by default desc, first item is latest
         if (rentalOrderResult.isNotEmpty) {
+          final start = rentalOrderResult[0]['start_date'];
           lastDate =
-              rentalOrderResult[0]['pickup_date'] ??
+              (start is String ? start : null) ??
               rentalOrderResult[0]['create_date'];
         }
 
@@ -334,8 +432,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           };
         });
       }
-    } catch (e) {
-    }
+    } catch (e) {}
   }
 
   Map<String, dynamic> get _product => _loadedProduct ?? widget.product;
@@ -343,46 +440,11 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final theme = Theme.of(context);
     final provider = Provider.of<ProductProvider>(context);
 
-    if (_isLoading) {
-      return Scaffold(
-        backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
-        appBar: AppBar(
-          title: Text('Product Details'),
-          backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
-          elevation: 0,
-          leading: IconButton(
-            icon: HugeIcon(
-              icon: HugeIcons.strokeRoundedArrowLeft01,
-              color: isDark ? Colors.white : Colors.black,
-            ),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-        ),
-        body: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              LoadingAnimationWidget.staggeredDotsWave(
-                color: theme.primaryColor,
-                size: 50,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Loading product details...',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.textTheme.bodyMedium?.color?.withOpacity(0.7),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    // --- DATA PREPARATION (Only happens after loading is done) ---
+    // Until the product record arrives this reads the product the screen was
+    // opened with; every container that depends on the fresh data shows a
+    // shimmer instead of these values.
     final product = _product;
 
     final salePrice = (product['list_price'] as num?)?.toDouble() ?? 0.0;
@@ -411,15 +473,38 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
         actions: [
           _rentalCount == 0
               ? SizedBox.shrink()
-              : Badge(
-                  offset: const Offset(4, -5),
-                  label: Text(_rentalCount.toString()),
-                  child: HugeIcon(
-                    icon: HugeIcons.strokeRoundedCalendar03,
-                    color: isDark ? Colors.grey[400] : Colors.grey[600],
+              : IconButton(
+                  tooltip: 'Currently rented out',
+                  // No splash or highlight flash around the icon on tap.
+                  // Also the focus and highlight shade that stays on the button
+                  // while the dialog it opened is up: every state is clear, and
+                  // the button never takes focus.
+                  style: ButtonStyle(
+                    splashFactory: NoSplash.splashFactory,
+                    overlayColor: WidgetStateProperty.all(Colors.transparent),
+                    backgroundColor: WidgetStateProperty.all(
+                      Colors.transparent,
+                    ),
+                    surfaceTintColor: WidgetStateProperty.all(
+                      Colors.transparent,
+                    ),
+                  ),
+                  focusNode: _rentalButtonFocus,
+                  highlightColor: Colors.transparent,
+                  focusColor: Colors.transparent,
+                  hoverColor: Colors.transparent,
+                  splashColor: Colors.transparent,
+                  onPressed: () =>
+                      _showActiveRentals(product['name']?.toString() ?? ''),
+                  icon: Badge(
+                    offset: const Offset(4, -5),
+                    label: Text(_rentalCount.toString()),
+                    child: HugeIcon(
+                      icon: HugeIcons.strokeRoundedCalendar03,
+                      color: isDark ? Colors.grey[400] : Colors.grey[600],
+                    ),
                   ),
                 ),
-          SizedBox(width: 10),
 
           provider.canCreateProduct == false
               ? const SizedBox.shrink()
@@ -429,24 +514,27 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                     color: isDark ? Colors.grey[400] : Colors.grey[600],
                   ),
                   tooltip: 'Edit Product',
-                  onPressed: () async {
-                    final result = await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => ProductEditScreen(
-                          product: product,
-                          isEditing: true,
-                        ),
-                      ),
-                    );
-                    if (result == true && context.mounted) {
-                      Navigator.pop(context, 'updated');
-                    }
-                  },
+                  onPressed: _isLoading
+                      ? null
+                      : () async {
+                          final result = await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => ProductEditScreen(
+                                product: product,
+                                isEditing: true,
+                              ),
+                            ),
+                          );
+                          if (result == true && context.mounted) {
+                            Navigator.pop(context, 'updated');
+                          }
+                        },
                 ),
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: PopupMenuButton<String>(
+              enabled: !_isLoading,
               icon: Icon(
                 Icons.more_vert,
                 color: (isDark ? Colors.grey[400] : Colors.grey[600]),
@@ -517,203 +605,223 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
         child: RefreshIndicator(
           color: isDark ? Colors.blue[200] : AppTheme.primaryColor,
           onRefresh: () async {
-            await _loadProductDetails();
+            await _loadProductDetails(showSkeleton: false);
           },
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildHeaderCard(context),
-                const SizedBox(height: 16),
-                _buildSectionCard(
-                  title: 'Pricing Information',
-                  children: [
-                    Consumer<CurrencyProvider>(
-                      builder: (context, currencyProvider, child) {
-                        return _buildInfoRow(
-                          'Sale Price',
-                          currencyProvider.formatAmount(
-                            salePrice,
-                            currency: productCurrency,
-                          ),
-                          highlight: true,
-                          valueColor: isDark
-                              ? Colors.white70
-                              : AppTheme.primaryColor,
-                        );
-                      },
-                    ),
-                    _buildInfoRow(
-                      'Currency',
-                      productCurrency ??
-                          Provider.of<CurrencyProvider>(
-                            context,
-                            listen: false,
-                          ).currency,
-                    ),
-                    if (product['standard_price'] != null)
+            child: DetailLoadSwitcher(
+              loading: _showSkeleton,
+              skeleton: const DetailSkeleton(
+                cards: [
+                  SkeletonCard(184, radius: 16, gapAfter: 16), // header
+                  SkeletonCard(159), // pricing
+                  SkeletonCard(109), // rental pricing
+                  SkeletonCard(134), // performance
+                  SkeletonCard(109), // rental status
+                  SkeletonCard(134, gapAfter: 20), // inventory
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildHeaderCard(context),
+                  const SizedBox(height: 16),
+                  _buildSectionCard(
+                    title: 'Pricing Information',
+                    children: [
                       Consumer<CurrencyProvider>(
                         builder: (context, currencyProvider, child) {
                           return _buildInfoRow(
-                            'Cost',
+                            'Sale Price',
                             currencyProvider.formatAmount(
-                              cost,
+                              salePrice,
                               currency: productCurrency,
                             ),
-                          );
-                        },
-                      ),
-                    _buildInfoRow(
-                      'Taxes',
-                      _taxNames.isNotEmpty ? _taxNames.join(', ') : 'None',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                if (_rentalPricing.isNotEmpty)
-                  _buildSectionCard(
-                    title: 'Rental Pricing',
-                    children: _rentalPricing.map((pricing) {
-                      final recurrence = pricing['recurrence_id'] is Map
-                          ? pricing['recurrence_id']['display_name']
-                          : 'N/A';
-
-                      final price =
-                          (pricing['price'] as num?)?.toDouble() ?? 0.0;
-
-                      String? lineCurrency;
-                      if (pricing['currency_id'] is List &&
-                          (pricing['currency_id'] as List).length > 1) {
-                        lineCurrency = pricing['currency_id'][1].toString();
-                      }
-
-                      return Consumer<CurrencyProvider>(
-                        builder: (context, currencyProvider, child) {
-                          return _buildInfoRow(
-                            recurrence,
-                            currencyProvider.formatAmount(
-                              price,
-                              currency: lineCurrency ?? productCurrency,
-                            ),
                             highlight: true,
-                            valueColor:
-                                Theme.of(context).brightness == Brightness.dark
+                            valueColor: isDark
                                 ? Colors.white70
                                 : AppTheme.primaryColor,
                           );
                         },
-                      );
-                    }).toList(),
-                  ),
-
-                const SizedBox(height: 12),
-
-                _buildSectionCard(
-                  title: 'Rental Performance',
-                  children: [
-                    Consumer<CurrencyProvider>(
-                      builder: (context, currencyProvider, child) {
-                        return _buildInfoRow(
-                          'Total Revenue',
-                          currencyProvider.formatAmount(
-                            _totalRentalRevenue ?? 0.0,
-                            currency: productCurrency,
-                          ),
-                          highlight: true,
-                          valueColor: isDark ? Colors.white : Colors.green[700],
-                        );
-                      },
-                    ),
-                    Consumer<CurrencyProvider>(
-                      builder: (context, currencyProvider, child) {
-                        return _buildInfoRow(
-                          'Avg. Rental Value',
-                          currencyProvider.formatAmount(
-                            _averageRentalValue ?? 0.0,
-                            currency: productCurrency,
-                          ),
-                          valueColor: isDark ? Colors.white70 : Colors.black,
-                        );
-                      },
-                    ),
-                    _buildInfoRow(
-                      'Times Rented',
-                      '${_totalRentalUnitsCumulative?.toStringAsFixed(0) ?? '0'} times',
-                      valueColor: isDark ? Colors.white70 : Colors.black,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                _buildSectionCard(
-                  title: 'Rental Status',
-                  children: [
-                    _buildInfoRow(
-                      'Currently Out',
-                      '$_rentalCount units',
-                      highlight: _rentalCount > 0,
-                      valueColor: _rentalCount > 0
-                          ? (isDark ? Colors.orangeAccent : Colors.orange[800])
-                          : null,
-                    ),
-                    if (_lastRentalDate != null)
-                      _buildInfoRow(
-                        'Last Rented',
-                        _lastRentalDate?.split(' ')[0] ?? 'N/A',
                       ),
-                    if (_reservedLines != null &&
-                        (_reservedLines?['total_qty'] ?? 0) > 0)
                       _buildInfoRow(
-                        'Reserved Future',
-                        '${_reservedLines?['total_qty']?.toStringAsFixed(0) ?? '0'} units',
+                        'Currency',
+                        productCurrency ??
+                            Provider.of<CurrencyProvider>(
+                              context,
+                              listen: false,
+                            ).currency,
                       ),
-                  ],
-                ),
-
-                const SizedBox(height: 12),
-                _buildSectionCard(
-                  title: 'Inventory Information',
-                  children: [
-                    _buildInfoRow(
-                      'Available Quantity',
-                      available.toString(),
-                      highlight: true,
-                      valueColor: isDark
-                          ? Colors.white70
-                          : available > 0
-                          ? Colors.green[700]
-                          : Colors.red[700],
-                    ),
-                    _buildInfoRow(
-                      'Stock Status',
-                      available > 0 ? 'In Stock' : 'Out of Stock',
-                    ),
-                    if (product['property_stock_inventory'] != null)
-                      _buildInfoRow(
-                        'Inventory Location',
-                        _extractLocationName(
-                          product['property_stock_inventory'],
+                      if (product['standard_price'] != null)
+                        Consumer<CurrencyProvider>(
+                          builder: (context, currencyProvider, child) {
+                            return _buildInfoRow(
+                              'Cost',
+                              currencyProvider.formatAmount(
+                                cost,
+                                currency: productCurrency,
+                              ),
+                            );
+                          },
                         ),
+                      _buildInfoRow(
+                        'Taxes',
+                        _taxNames.isNotEmpty ? _taxNames.join(', ') : 'None',
                       ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                if (product['weight'] != null || product['volume'] != null)
-                  _buildSectionCard(
-                    title: 'Shipping Information',
-                    children: [
-                      if (product['weight'] != null &&
-                          product['weight'] != false)
-                        _buildInfoRow('Weight', '${product['weight']} kg'),
-                      if (product['volume'] != null &&
-                          product['volume'] != false)
-                        _buildInfoRow('Volume', '${product['volume']} m³'),
                     ],
                   ),
-                const SizedBox(height: 20),
-              ],
+                  const SizedBox(height: 12),
+
+                  if (_usesPeriodicity)
+                    ..._buildRentalTermsCard(product, productCurrency),
+                  if (!_usesPeriodicity && _rentalPricing.isNotEmpty)
+                    _buildSectionCard(
+                      title: 'Rental Pricing',
+                      children: _rentalPricing.map((pricing) {
+                        final recurrence = pricing['recurrence_id'] is Map
+                            ? pricing['recurrence_id']['display_name']
+                            : 'N/A';
+
+                        final price =
+                            (pricing['price'] as num?)?.toDouble() ?? 0.0;
+
+                        String? lineCurrency;
+                        if (pricing['currency_id'] is List &&
+                            (pricing['currency_id'] as List).length > 1) {
+                          lineCurrency = pricing['currency_id'][1].toString();
+                        }
+
+                        return Consumer<CurrencyProvider>(
+                          builder: (context, currencyProvider, child) {
+                            return _buildInfoRow(
+                              recurrence,
+                              currencyProvider.formatAmount(
+                                price,
+                                currency: lineCurrency ?? productCurrency,
+                              ),
+                              highlight: true,
+                              valueColor:
+                                  Theme.of(context).brightness ==
+                                      Brightness.dark
+                                  ? Colors.white70
+                                  : AppTheme.primaryColor,
+                            );
+                          },
+                        );
+                      }).toList(),
+                    ),
+
+                  const SizedBox(height: 12),
+
+                  _buildSectionCard(
+                    title: 'Rental Performance',
+                    children: [
+                      Consumer<CurrencyProvider>(
+                        builder: (context, currencyProvider, child) {
+                          return _buildInfoRow(
+                            'Total Revenue',
+                            currencyProvider.formatAmount(
+                              _totalRentalRevenue ?? 0.0,
+                              currency: productCurrency,
+                            ),
+                            highlight: true,
+                            valueColor: isDark
+                                ? Colors.white
+                                : Colors.green[700],
+                          );
+                        },
+                      ),
+                      Consumer<CurrencyProvider>(
+                        builder: (context, currencyProvider, child) {
+                          return _buildInfoRow(
+                            'Avg. Rental Value',
+                            currencyProvider.formatAmount(
+                              _averageRentalValue ?? 0.0,
+                              currency: productCurrency,
+                            ),
+                            valueColor: isDark ? Colors.white70 : Colors.black,
+                          );
+                        },
+                      ),
+                      _buildInfoRow(
+                        'Times Rented',
+                        '${_totalRentalUnitsCumulative?.toStringAsFixed(0) ?? '0'} times',
+                        valueColor: isDark ? Colors.white70 : Colors.black,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  _buildSectionCard(
+                    title: 'Rental Status',
+                    children: [
+                      _buildInfoRow(
+                        'Currently Out',
+                        '$_rentalCount units',
+                        highlight: _rentalCount > 0,
+                        valueColor: _rentalCount > 0
+                            ? (isDark
+                                  ? Colors.orangeAccent
+                                  : Colors.orange[800])
+                            : null,
+                      ),
+                      if (_lastRentalDate != null)
+                        _buildInfoRow(
+                          'Last Rented',
+                          _lastRentalDate?.split(' ')[0] ?? 'N/A',
+                        ),
+                      if (_reservedLines != null &&
+                          (_reservedLines?['total_qty'] ?? 0) > 0)
+                        _buildInfoRow(
+                          'Reserved Future',
+                          '${_reservedLines?['total_qty']?.toStringAsFixed(0) ?? '0'} units',
+                        ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 12),
+                  _buildSectionCard(
+                    title: 'Inventory Information',
+                    children: [
+                      _buildInfoRow(
+                        'Available Quantity',
+                        available.toString(),
+                        highlight: true,
+                        valueColor: isDark
+                            ? Colors.white70
+                            : available > 0
+                            ? Colors.green[700]
+                            : Colors.red[700],
+                      ),
+                      _buildInfoRow(
+                        'Stock Status',
+                        available > 0 ? 'In Stock' : 'Out of Stock',
+                      ),
+                      if (product['property_stock_inventory'] != null)
+                        _buildInfoRow(
+                          'Inventory Location',
+                          _extractLocationName(
+                            product['property_stock_inventory'],
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (product['weight'] != null || product['volume'] != null)
+                    _buildSectionCard(
+                      title: 'Shipping Information',
+                      children: [
+                        if (product['weight'] != null &&
+                            product['weight'] != false)
+                          _buildInfoRow('Weight', '${product['weight']} kg'),
+                        if (product['volume'] != null &&
+                            product['volume'] != false)
+                          _buildInfoRow('Volume', '${product['volume']} m³'),
+                      ],
+                    ),
+                  const SizedBox(height: 20),
+                ],
+              ),
             ),
           ),
         ),
@@ -726,7 +834,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     final product = _product;
     final titleColor = isDark ? Colors.white : const Color(0xFF1A1A1A);
     final subtle = isDark ? Colors.white60 : Colors.black54;
-    final dividerColor = isDark ? Colors.white12 : Colors.black12;
+    final dividerColor = isDark ? Colors.grey[700]! : Colors.grey.shade200;
 
     final salePrice = (product['list_price'] as num?)?.toDouble() ?? 0.0;
     final available = (product['qty_available'] as num?)?.toInt() ?? 0;
@@ -758,9 +866,14 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
         ? barcodeVal.toString()
         : '';
 
-    Widget buildMetric(String label, String value, {Color? valueColor}) {
+    Widget buildMetric(
+      String label,
+      String value, {
+      Color? valueColor,
+      CrossAxisAlignment align = CrossAxisAlignment.center,
+    }) {
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: align,
         children: [
           Text(
             label,
@@ -946,15 +1059,19 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           Row(
             children: [
               Expanded(
-                child: buildMetric(
-                  'Sale Price',
-                  // --- 2. APPLY CURRENCY HERE ---
-                  Provider.of<CurrencyProvider>(
-                    context,
-                    listen: false,
-                  ).formatAmount(salePrice, currency: productCurrency),
-                  // ------------------------------
-                  valueColor: isDark ? Colors.white : Colors.black,
+                // Nudged left of centre, towards the card's edge.
+                child: Transform.translate(
+                  offset: const Offset(-14, 0),
+                  child: buildMetric(
+                    'Sale Price',
+                    // --- 2. APPLY CURRENCY HERE ---
+                    Provider.of<CurrencyProvider>(
+                      context,
+                      listen: false,
+                    ).formatAmount(salePrice, currency: productCurrency),
+                    // ------------------------------
+                    valueColor: isDark ? Colors.white : Colors.black,
+                  ),
                 ),
               ),
               Expanded(
@@ -1048,6 +1165,54 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     );
   }
 
+  /// The rental terms of an Odoo 20 product — what it costs for one period,
+  /// which period that is, and when it is picked up and returned.
+  ///
+  /// Empty for a product that is not for rent, so the card appears only where
+  /// it means something. The price is Odoo's own `display_price` ("$20.00 /
+  /// Day"), which already says what the amount is for.
+  List<Widget> _buildRentalTermsCard(
+    Map<String, dynamic> product,
+    String? productCurrency,
+  ) {
+    final periodicity = RentalPeriodicity.fromOdoo(product['rent_periodicity']);
+    if (periodicity == null) return const [];
+
+    final displayPrice = product['display_price'];
+    final listPrice = (product['list_price'] as num?)?.toDouble() ?? 0.0;
+    final pickup = (product['pickup_time'] as num?)?.toDouble();
+    final returned = (product['return_time'] as num?)?.toDouble();
+
+    return [
+      _buildSectionCard(
+        title: 'Rental Pricing',
+        children: [
+          Consumer<CurrencyProvider>(
+            builder: (context, currencyProvider, child) {
+              return _buildInfoRow(
+                'Price',
+                displayPrice is String && displayPrice.isNotEmpty
+                    ? displayPrice
+                    : '${currencyProvider.formatAmount(listPrice, currency: productCurrency)}'
+                          ' / ${periodicity.singular}',
+                highlight: true,
+                valueColor: Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white70
+                    : AppTheme.primaryColor,
+              );
+            },
+          ),
+          _buildInfoRow('Charged per', periodicity.singular),
+          if (periodicity.usesPickupAndReturnTimes && pickup != null)
+            _buildInfoRow('Pickup time', RentalTimeOfDay.format(pickup)),
+          if (periodicity.usesPickupAndReturnTimes && returned != null)
+            _buildInfoRow('Return time', RentalTimeOfDay.format(returned)),
+        ],
+      ),
+    ];
+  }
+
+  /// An info card.
   Widget _buildSectionCard({
     required String title,
     required List<Widget> children,
@@ -1056,7 +1221,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: isDark ? Colors.grey[850] : Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -1073,16 +1237,30 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: isDark ? Colors.white : Colors.black,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: isDark ? Colors.white : Colors.black,
+              ),
             ),
           ),
-          const SizedBox(height: 12),
-          ...children,
+          // Same grey rule as the other cards: full width, 1px.
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: isDark ? Colors.grey[700] : Colors.grey.shade200,
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: children,
+            ),
+          ),
         ],
       ),
     );
@@ -1199,10 +1377,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
             ],
           ),
         ),
-        actionsPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 12,
-        ),
         actions: [
           Row(
             children: [
@@ -1212,9 +1386,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.primaryColor,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 20,
                       vertical: 12,
@@ -1350,87 +1521,22 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
   }
 
   void _showArchiveProductDialog(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    showDialog(
+    showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: isDark ? Colors.grey[900] : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          'Archive Product',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: isDark ? Colors.white : Colors.black,
-          ),
-        ),
-        content: SizedBox(
-          width: 300,
-          child: Text(
+      builder: (context) => CommonDialog(
+        title: 'Archive Product',
+        message:
             'Are you sure you want to archive this product? This action will hide the product from active listings.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: isDark ? Colors.grey[300] : Colors.grey[700],
-            ),
-          ),
-        ),
-        actionsPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 12,
-        ),
-        actions: [
-          Row(
-            children: [
-              Expanded(
-                child: TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  style: TextButton.styleFrom(
-                    foregroundColor: isDark
-                        ? Colors.grey[400]
-                        : Colors.grey[600],
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  child: const Text(
-                    'Cancel',
-                    style: TextStyle(fontWeight: FontWeight.w500),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    _archiveProduct();
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red.shade700,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    elevation: isDark ? 0 : 3,
-                  ),
-                  child: const Text(
-                    'Archive',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
+        icon: HugeIcons.strokeRoundedDownload05,
+        topIconCentered: true,
+        primaryLabel: 'Archive',
+        onPrimary: () => Navigator.pop(context, true),
+        secondaryLabel: 'Cancel',
+        onSecondary: () => Navigator.pop(context, false),
       ),
-    );
+    ).then((confirmed) {
+      if (confirmed == true) _archiveProduct();
+    });
   }
 
   Future<void> _archiveProduct() async {
@@ -1496,7 +1602,6 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
           ],
           'kwargs': {},
         });
-
       }
 
       // Hide loading
@@ -1534,52 +1639,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen>
         final isDark = Theme.of(context).brightness == Brightness.dark;
         return WillPopScope(
           onWillPop: () async => false,
-          child: Dialog(
-            backgroundColor: isDark ? Colors.grey[900] : Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-            elevation: 8,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).primaryColor.withOpacity(0.08),
-                      shape: BoxShape.circle,
-                    ),
-                    padding: const EdgeInsets.all(16),
-                    child: LoadingAnimationWidget.fourRotatingDots(
-                      color: isDark
-                          ? Colors.white
-                          : Theme.of(context).primaryColor,
-                      size: 50,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white : Colors.black87,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: isDark ? Colors.grey[300] : Colors.grey[700],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          child: MoboLoadingDialogBox(title: title, subtitle: message),
         );
       },
     );

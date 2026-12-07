@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -10,12 +13,18 @@ import 'package:provider/provider.dart';
 import '../../../shared/widgets/loaders/loading_widget.dart';
 import '../providers/login_provider.dart';
 import 'login_layout.dart';
+import '../../../Core/models/appsession.dart';
 import '../../../Core/services/session_service.dart';
 import '../../../Core/services/odoo_session_manager.dart';
+import '../../../Core/services/rental_access_service.dart';
 import '../../../Core/services/biometric_context_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../Core/services/haptics_service.dart';
+import '../../../Core/utils/clear_provders.dart';
+import '../../../Core/utils/database_expiry.dart';
+import '../../../Core/utils/module_missing_dialog.dart';
+import '../../../shared/widgets/dialogs/access_denied_dialog.dart';
 
 /// Screen for entering user credentials (Email/Password) for authentication.
 class CredentialsScreen extends StatefulWidget {
@@ -25,6 +34,12 @@ class CredentialsScreen extends StatefulWidget {
   final String? prefilledUsername;
   final LoginProvider? provider;
 
+  /// True when the server-setup screen pushed this one, so it is the route
+  /// directly beneath. Passed explicitly rather than guessed from the
+  /// navigator: a refusal that belongs on that screen — an expired database —
+  /// is handed back to it only when it is really there.
+  final bool fromServerSetup;
+
   const CredentialsScreen({
     super.key,
     required this.url,
@@ -32,6 +47,7 @@ class CredentialsScreen extends StatefulWidget {
     this.isAddingAccount = false,
     this.prefilledUsername,
     this.provider,
+    this.fromServerSetup = false,
   });
 
   @override
@@ -75,6 +91,57 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
     });
   }
 
+  /// Abandons the whole Add Account flow and returns to the configuration
+  /// screen it was launched from.
+  ///
+  /// That flow is Profile (configuration) → ServerSetupScreen (url) → this
+  /// screen, so both of those are popped: neither a server without the module
+  /// nor an account this app refuses can be completed from here, and leaving
+  /// the user on either of the two forms only invites them to retry something
+  /// that cannot succeed. Guarded with canPop() so a shallower-than-expected
+  /// stack stops instead of popping past the app's own root.
+  void _returnToConfiguration() {
+    final navigator = Navigator.of(context);
+    for (var i = 0; i < 2 && navigator.canPop(); i++) {
+      navigator.pop();
+    }
+  }
+
+  /// Goes back to the server-setup screen after a sign-in this app refuses
+  /// (a portal user, a server without the module), so the user lands where the
+  /// server or database can be changed rather than on a form that cannot
+  /// succeed.
+  ///
+  /// Only when that screen is really the route beneath, as with
+  /// [_rejectDatabaseExpired]: opened from the account switcher there is none,
+  /// and the dialog just closes.
+  void _returnToServerSetup() {
+    if (!mounted || !widget.fromServerSetup) return;
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) navigator.pop();
+  }
+
+  /// Leaves the sign-in because the database behind the account has expired.
+  ///
+  /// Opened from the server-setup screen, the message goes back to it: that is
+  /// where the user can pick another server or database, and nothing was saved
+  /// here, so there is nothing to undo. Opened from anywhere else — re-entering
+  /// a saved account's password from the account switcher — no such screen is
+  /// beneath this one to carry the message, so it is shown here instead.
+  void _rejectDatabaseExpired(LoginProvider provider) {
+    HapticsService.error();
+    final navigator = Navigator.of(context);
+    if (widget.fromServerSetup && navigator.canPop()) {
+      navigator.pop(DatabaseExpiredException.message);
+      return;
+    }
+    setState(() {
+      provider.errorMessage = DatabaseExpiredException.message;
+      inlineError = DatabaseExpiredException.message;
+    });
+  }
+
+  /// Unified submit handler used by both the Sign In button and Enter key on password field
   Future<void> _handleSubmit(LoginProvider provider) async {
     FocusScope.of(context).unfocus();
     setState(() {
@@ -106,7 +173,7 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
             msg.contains('token_expired') ||
             (msg.contains('null') && msg.contains('subtype'))) {
           if (!mounted) return;
-          final result = await Navigator.push<bool>(
+          final result = await Navigator.push<Object?>(
             context,
             MaterialPageRoute(
               builder: (context) => TotpPage(
@@ -115,11 +182,14 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
                 username: provider.emailController.text.trim(),
                 password: provider.passwordController.text,
                 protocol: provider.selectedProtocol,
+                isAddingAccount: true,
               ),
             ),
           );
           if (result == true) {
             success = true;
+          } else if (result == TotpRejection.databaseExpired) {
+            provider.databaseExpired = true;
           }
         }
       }
@@ -132,11 +202,35 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
           inlineError = null;
         });
         if (mounted) {
-          Navigator.push(
+          Navigator.pushAndRemoveUntil(
             context,
             MaterialPageRoute(builder: (context) => AppEntry()),
+            (route) => false,
           );
         }
+      } else if (provider.databaseExpired) {
+        _rejectDatabaseExpired(provider);
+      } else if (provider.moduleMissing) {
+        setState(() {
+          inlineError = null;
+          provider.errorMessage = null;
+        });
+        showModuleMissingDialog(
+          context,
+          onClose: _returnToConfiguration,
+        );
+      } else if (provider.accessDenied) {
+        final message =
+            provider.errorMessage ?? RentalAccessService.portalUserMessage;
+        setState(() {
+          inlineError = null;
+          provider.errorMessage = null;
+        });
+        showAccessDeniedDialog(
+          context,
+          message: message,
+          onClose: _returnToConfiguration,
+        );
       } else {
         HapticsService.error();
         if (!mounted) return;
@@ -160,7 +254,7 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
             msg.contains('token_expired') ||
             (msg.contains('null') && msg.contains('subtype'))) {
           if (!mounted) return;
-          final result = await Navigator.push<bool>(
+          final result = await Navigator.push<Object?>(
             context,
             MaterialPageRoute(
               builder: (context) => TotpPage(
@@ -174,6 +268,8 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
           );
           if (result == true) {
             ok = true;
+          } else if (result == TotpRejection.databaseExpired) {
+            provider.databaseExpired = true;
           }
         }
       }
@@ -188,9 +284,23 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
         await Future.delayed(const Duration(milliseconds: 100));
 
         TextInput.finishAutofillContext(shouldSave: true);
-        Navigator.push(
+        Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(builder: (context) => AppEntry()),
+          (route) => false,
+        );
+      } else if (provider.databaseExpired) {
+        _rejectDatabaseExpired(provider);
+      } else if (provider.moduleMissing) {
+        setState(() => inlineError = null);
+        showModuleMissingDialog(context, onClose: _returnToServerSetup);
+      } else if (provider.accessDenied) {
+        final message = provider.errorMessage ?? RentalAccessService.portalUserMessage;
+        setState(() => inlineError = null);
+        showAccessDeniedDialog(
+          context,
+          message: message,
+          onClose: _returnToServerSetup,
         );
       }
     }
@@ -207,6 +317,9 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
   Future<bool> _addNewAccount(LoginProvider provider) async {
     try {
       provider.setLoading(true);
+      provider.moduleMissing = false;
+      provider.accessDenied = false;
+      provider.databaseExpired = false;
       final biometricContext = BiometricContextService();
       biometricContext.startAccountOperation('add_account');
 
@@ -229,14 +342,27 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
         return false;
       }
 
-      final newSession = await OdooSessionManager.authenticate(
-        serverUrl: serverUrl,
-        database: database,
-        username: provider.emailController.text.trim(),
-        password: provider.passwordController.text,
-      );
+      // Nothing this account touches is written to the device until it has
+      // passed every check below — an account this app refuses must not be
+      // left saved anywhere, and the probes themselves would otherwise
+      // persist it on their way through the session manager.
+      OdooSessionManager.beginProvisionalSession();
+
+      final AppSessionData? newSession;
+      try {
+        newSession = await OdooSessionManager.authenticate(
+          serverUrl: serverUrl,
+          database: database,
+          username: provider.emailController.text.trim(),
+          password: provider.passwordController.text,
+        );
+      } catch (_) {
+        await OdooSessionManager.discardProvisionalSession(current);
+        rethrow;
+      }
 
       if (newSession == null) {
+        await OdooSessionManager.discardProvisionalSession(current);
         provider.errorMessage =
             'Authentication failed. Please check your credentials.';
         biometricContext.endAccountOperation('add_account');
@@ -244,11 +370,58 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
         return false;
       }
 
+      // Module is checked first: a server missing sale_renting is always
+      // reported as that, rather than blamed on the user's own access
+      // rights. Portal/access is only checked once the module is confirmed
+      // present.
+      final accessService = RentalAccessService();
+      final rentalInstalled = await accessService.isRentalModuleInstalled();
+      if (!rentalInstalled) {
+        await OdooSessionManager.discardProvisionalSession(current);
+        provider.moduleMissing = true;
+        biometricContext.endAccountOperation('add_account');
+        provider.setLoading(false);
+        return false;
+      }
+
+      final isPortal = await accessService.isPortalUser();
+      if (isPortal) {
+        await OdooSessionManager.discardProvisionalSession(current);
+        provider.accessDenied = true;
+        provider.errorMessage = RentalAccessService.portalUserMessage;
+        biometricContext.endAccountOperation('add_account');
+        provider.setLoading(false);
+        return false;
+      }
+
+      // Cleared every check — this account may now be written to the device.
+      await OdooSessionManager.commitProvisionalSession();
+
+      // Pin the new account's own company scope before it is stored or made
+      // current. Without this the session inherits whatever company context
+      // the previously active account left behind, which then scopes this
+      // account's RPCs to a company it may not even belong to.
+      await OdooSessionManager.getClientEnsured();
+      await OdooSessionManager.getAllowedCompaniesList();
+
+      final fixedSession = newSession.copyWith(
+        selectedCompanyId: newSession.companyId,
+        allowedCompanyIds: newSession.allowedCompanyIds,
+      );
+      await fixedSession.saveToPrefs();
+      await OdooSessionManager.updateSession(fixedSession);
+      sessionService.updateSession(fixedSession);
+
       await sessionService.storeAccount(
-        newSession,
+        fixedSession,
         provider.passwordController.text,
         markAsCurrent: true,
       );
+
+      // The previous account's data must not survive into this one.
+      if (mounted) {
+        resetAllAppProviders(context);
+      }
 
       try {
         final prefs = await SharedPreferences.getInstance();
@@ -265,12 +438,13 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
         await prefs.setString('server_db_$serverUrl', database);
       } catch (_) {}
 
-      await sessionService.switchToAccount(newSession);
+      await sessionService.switchToAccount(fixedSession);
 
       if (mounted) {
-        Navigator.push(
+        Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(builder: (context) => AppEntry()),
+          (route) => false,
         );
       }
 
@@ -278,7 +452,21 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
       provider.setLoading(false);
       return true;
     } catch (e) {
+      // Covers any way out that isn't a completed add — including the 2FA
+      // hand-off rethrown below, where the OTP screen starts the account
+      // over. A no-op once the account was committed above.
+      await OdooSessionManager.discardProvisionalSession(
+        SessionService.instance.currentSession,
+      );
       provider.setLoading(false);
+      // By type, ahead of the text matching below. It was thrown before the new
+      // account became the active one, so there is nothing to roll back.
+      if (e is DatabaseExpiredException) {
+        provider.databaseExpired = true;
+        provider.errorMessage = DatabaseExpiredException.message;
+        BiometricContextService().endAccountOperation('add_account');
+        return false;
+      }
       final msg = e.toString().toLowerCase();
       if (msg.contains('two-factor') ||
           msg.contains('two factor') ||
@@ -288,11 +476,51 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
           (msg.contains('null') && msg.contains('subtype'))) {
         rethrow;
       }
-      provider.errorMessage = 'Failed to add account: ${e.toString()}';
+      provider.errorMessage = _friendlyAddAccountError(e);
       final biometricContext = BiometricContextService();
       biometricContext.endAccountOperation('add_account');
       return false;
     }
+  }
+
+  /// Turns whatever adding the account threw into a sentence the user can act
+  /// on. The raw exception text — an Odoo error map with a Python class path in
+  /// it — is only meaningful to a developer, so it goes to the log instead.
+  String _friendlyAddAccountError(Object e) {
+    if (e is SocketException) {
+      return 'No internet connection. Please check your network and try again.';
+    }
+    if (e is TimeoutException) {
+      return 'Connection timed out. The server may be slow or unreachable. '
+          'Please try again.';
+    }
+    if (e is HandshakeException || e is TlsException) {
+      return 'Secure connection failed. Please check the server address and '
+          'try again.';
+    }
+
+    final msg = e.toString().toLowerCase();
+    if (msg.contains('accessdenied') ||
+        msg.contains('access denied') ||
+        msg.contains('wrong login') ||
+        msg.contains('invalid login') ||
+        msg.contains('authentication failed')) {
+      return 'Incorrect email or password. Please check your login '
+          'credentials.';
+    }
+    if (msg.contains('database')) {
+      return 'Database access failed. Please verify the selected database is '
+          'correct.';
+    }
+    if (msg.contains('404') || msg.contains('not found')) {
+      return 'Server not found. Please verify your server URL is correct and '
+          'the server is running.';
+    }
+    if (msg.contains('500') || msg.contains('internal server error')) {
+      return 'Server error occurred. Please contact your system administrator '
+          'or try again later.';
+    }
+    return 'Could not add the account. Please try again.';
   }
 
   String _ensureScheme(String url) {
@@ -376,6 +604,9 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
                         return null;
                       },
                       onChanged: (val) {
+                        // inlineError mirrors this, so clearing only the copy
+                        // lets the next rebuild put it back.
+                        provider.clearError();
                         setState(() {
                           emailHasError = val.isEmpty;
                           if (inlineError != null) {
@@ -425,6 +656,7 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
                         onPressed: provider.togglePasswordVisibility,
                       ),
                       onChanged: (val) {
+                        provider.clearError();
                         setState(() {
                           passwordHasError = val.isEmpty || val.isEmpty;
                           if (inlineError != null) {
@@ -448,7 +680,10 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) => ResetPasswordScreen(),
+                              builder: (context) => ResetPasswordScreen(
+                                url: provider.getFullUrl(),
+                                database: provider.database,
+                              ),
                             ),
                           );
                         },

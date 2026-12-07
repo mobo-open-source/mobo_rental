@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import '../../Core/odoo/odoo_binary.dart';
 import '../../Core/services/odoo_session_manager.dart';
 
 /// Service for fetching products with pagination and search
@@ -33,39 +33,38 @@ class ProductSearchService {
         domain.add(['barcode', 'ilike', searchQuery]);
       }
 
-      if (kDebugMode) {
-      }
 
-      final result = await client.callKw({
-        'model': 'product.product',
-        'method': 'search_read',
-        'args': [domain],
-        'kwargs': {
-          'fields': [
-            'id',
-            'name',
-            'display_name',
-            'default_code',
-            'barcode',
-            'uom_id',
-            'qty_available',
-            'virtual_available',
-            'type',
-            'list_price',
-            'standard_price',
-            'categ_id',
-            'image_128',
-          ],
-          'limit': limit,
-          'offset': offset,
-          'order': 'name asc',
-        },
-      });
+      // `image_128` is an object on Odoo 20, a base64 string before it.
+      final result = OdooBinary.flatten(
+        await client.callKw({
+          'model': 'product.product',
+          'method': 'search_read',
+          'args': [domain],
+          'kwargs': {
+            'fields': [
+              'id',
+              'name',
+              'display_name',
+              'default_code',
+              'barcode',
+              'uom_id',
+              'qty_available',
+              'virtual_available',
+              'type',
+              'list_price',
+              'standard_price',
+              'categ_id',
+              'image_128',
+            ],
+            'limit': limit,
+            'offset': offset,
+            'order': 'name asc',
+          },
+        }),
+      );
 
       final products = (result as List).cast<Map<String, dynamic>>();
 
-      if (kDebugMode) {
-      }
 
       return products;
     } catch (e) {

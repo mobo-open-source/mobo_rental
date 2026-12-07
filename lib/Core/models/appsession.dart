@@ -59,7 +59,13 @@ class AppSessionData {
 
   Future<void> saveToPrefs() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('sessionId', odooSession.id);
+    // The session id is a bearer credential: it lives in secure storage, and
+    // any copy an older version left in SharedPreferences is removed.
+    await SecureStorageService.instance.storeSessionId(
+      SecureStorageService.currentSessionKey,
+      odooSession.id,
+    );
+    await prefs.remove('sessionId');
     await prefs.setString('userLogin', odooSession.userLogin);
     await prefs.setString('database', database);
     await prefs.setString('serverUrl', serverUrl);
@@ -103,7 +109,21 @@ class AppSessionData {
     final isLoggedIn = prefs.getBool('isLoggedIn') ?? false;
     if (!isLoggedIn) return null;
 
-    final sessionId = prefs.getString('sessionId');
+    var sessionId = await SecureStorageService.instance.getSessionId(
+      SecureStorageService.currentSessionKey,
+    );
+    if (sessionId == null || sessionId.isEmpty) {
+      // Written by an older version in plain text: move it to secure storage.
+      final legacy = prefs.getString('sessionId');
+      if (legacy != null && legacy.isNotEmpty) {
+        sessionId = legacy;
+        await SecureStorageService.instance.storeSessionId(
+          SecureStorageService.currentSessionKey,
+          legacy,
+        );
+      }
+    }
+    await prefs.remove('sessionId');
     final userLogin = prefs.getString('userLogin');
     final database = prefs.getString('database');
     String? serverUrl = prefs.getString('serverUrl');
@@ -174,8 +194,8 @@ class AppSessionData {
     return AppSessionData(
       odooSession: odooSession,
       password: password,
-      serverUrl: serverUrl!,
-      database: database!,
+      serverUrl: serverUrl,
+      database: database,
       expiresAt: expiresAt,
       selectedCompanyId: companyId,
       allowedCompanyIds: allowed,

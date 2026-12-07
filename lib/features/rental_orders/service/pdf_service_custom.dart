@@ -58,10 +58,13 @@ enum SalePdfType { quotation, order }
 String getSaleReportName(SalePdfType reportType) {
   switch (reportType) {
     case SalePdfType.quotation:
-      return 'sale.report_saleorder';
-
+    // `sale.report_saleorder_raw` is the same document, but only a QWeb
+    // template, not a report action. Odoo 19 happened to render it anyway; 20
+    // refuses ("expected ir.actions.report") and answers HTTP 500. The real
+    // report titles itself "Quotation" or "Order" from the order's state, so
+    // one name serves both on every release.
     case SalePdfType.order:
-      return 'sale.report_saleorder_raw';
+      return 'sale.report_saleorder';
   }
 }
 

@@ -5,6 +5,12 @@ class AppTheme {
   static const Color primaryColor = Color(0xFFC03355);
   static const Color secondaryColor = Color(0xFFF7F7F7);
 
+  /// Dark theme surfaces, as the Mobo billing app defines them: a blue-black
+  /// page, a neutral card/dialog surface and a slightly lighter popup menu.
+  static const Color darkScaffold = Color(0xFF181A20);
+  static const Color darkSurface = Color(0xFF1E1E1E);
+  static const Color darkPopupSurface = Color(0xFF2C2C2E);
+
   // Define a custom TextTheme using Manrope font for all text styles
   static TextTheme _buildTextTheme(TextTheme base) {
     return base.copyWith(
@@ -58,12 +64,8 @@ class AppTheme {
       ),
     ),
 
-    elevatedButtonTheme: ElevatedButtonThemeData(
-      style: ElevatedButton.styleFrom(
-        backgroundColor: primaryColor,
-        foregroundColor: Colors.white,
-      ),
-    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(style: _filledButtonStyle),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: _outlinedButtonStyle),
     inputDecorationTheme: InputDecorationTheme(
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       focusedBorder: OutlineInputBorder(
@@ -84,11 +86,25 @@ class AppTheme {
       brightness: Brightness.dark,
       primary: primaryColor,
       secondary: secondaryColor,
+      surface: darkSurface,
+      onSurface: Colors.white,
     ),
-    scaffoldBackgroundColor: Colors.grey[900],
+    scaffoldBackgroundColor: darkScaffold,
+    popupMenuTheme: PopupMenuThemeData(
+      color: darkPopupSurface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 4,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: darkSurface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shadowColor: Colors.transparent,
+    ),
     appBarTheme: AppBarTheme(
       surfaceTintColor: Colors.transparent,
-      backgroundColor: Colors.grey[900],
+      backgroundColor: darkScaffold,
       foregroundColor: Colors.white,
       elevation: 0,
       titleTextStyle: GoogleFonts.manrope(
@@ -98,12 +114,8 @@ class AppTheme {
       ),
     ),
 
-    elevatedButtonTheme: ElevatedButtonThemeData(
-      style: ElevatedButton.styleFrom(
-        backgroundColor: primaryColor,
-        foregroundColor: Colors.white,
-      ),
-    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(style: _filledButtonStyle),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: _outlinedButtonStyle),
     inputDecorationTheme: InputDecorationTheme(
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       focusedBorder: OutlineInputBorder(
@@ -112,5 +124,44 @@ class AppTheme {
       ),
     ),
     textTheme: _buildTextTheme(TextTheme()),
+  );
+
+  /// The app's two button shapes, shared by the themes so that every
+  /// ElevatedButton and OutlinedButton matches without its call site saying so.
+  ///
+  /// Kept here rather than in `MoboButton` because a ThemeData is built without
+  /// a BuildContext, and these have to apply to the buttons that were written
+  /// before the component existed.
+  static const double _buttonRadius = 12;
+  static const double _buttonHeight = 50;
+
+  static final ButtonStyle _filledButtonStyle = ElevatedButton.styleFrom(
+    backgroundColor: primaryColor,
+    foregroundColor: Colors.white,
+    disabledBackgroundColor: primaryColor.withValues(alpha: 0.4),
+    disabledForegroundColor: Colors.white70,
+    // Depth in this app comes from the design system's shadows, and every
+    // Material in it sits flat.
+    elevation: 0,
+    shadowColor: Colors.transparent,
+    minimumSize: const Size(0, _buttonHeight),
+    padding: const EdgeInsets.symmetric(horizontal: 20),
+    textStyle: GoogleFonts.manrope(fontSize: 15, fontWeight: FontWeight.w600),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(_buttonRadius),
+    ),
+  );
+
+  static final ButtonStyle _outlinedButtonStyle = OutlinedButton.styleFrom(
+    foregroundColor: primaryColor,
+    disabledForegroundColor: primaryColor.withValues(alpha: 0.4),
+    backgroundColor: Colors.transparent,
+    minimumSize: const Size(0, _buttonHeight),
+    padding: const EdgeInsets.symmetric(horizontal: 20),
+    side: const BorderSide(color: primaryColor, width: 1.5),
+    textStyle: GoogleFonts.manrope(fontSize: 15, fontWeight: FontWeight.w600),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(_buttonRadius),
+    ),
   );
 }

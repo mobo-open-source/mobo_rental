@@ -249,9 +249,6 @@ class _WebViewScreenState extends State<WebViewScreen> {
                     side: BorderSide(
                       color: isDark ? Colors.grey[600]! : Colors.grey[300]!,
                     ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -273,9 +270,6 @@ class _WebViewScreenState extends State<WebViewScreen> {
                     backgroundColor: Theme.of(context).primaryColor,
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
                   ),
                 ),
               ],

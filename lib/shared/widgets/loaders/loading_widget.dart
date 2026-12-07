@@ -70,7 +70,9 @@ class LoadingWidget extends StatelessWidget {
           child: Card(
             color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
             elevation: 8,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
               child: Column(
@@ -123,20 +125,27 @@ class LoadingWidget extends StatelessWidget {
 
   Widget _buildAnimated(Color resolvedColor, bool isDark) {
     if (reduceMotion) {
-      return Icon(Icons.hourglass_empty_rounded, color: resolvedColor, size: size);
+      return Icon(
+        Icons.hourglass_empty_rounded,
+        color: resolvedColor,
+        size: size,
+      );
     }
 
     switch (variant) {
       case LoadingVariant.fourRotatingDots:
-        return LoadingAnimationWidget.fourRotatingDots(color: resolvedColor, size: size);
+        return LoadingAnimationWidget.fourRotatingDots(
+          color: resolvedColor,
+          size: size,
+        );
       case LoadingVariant.staggeredDots:
-        return LoadingAnimationWidget.staggeredDotsWave(color: resolvedColor, size: size);
+        return LoadingAnimationWidget.staggeredDotsWave(
+          color: resolvedColor,
+          size: size,
+        );
     }
   }
 }
 
 /// Supported animation variants for LoadingWidget
-enum LoadingVariant {
-  staggeredDots,
-  fourRotatingDots,
-}
+enum LoadingVariant { staggeredDots, fourRotatingDots }

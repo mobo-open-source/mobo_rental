@@ -151,21 +151,27 @@ class LoginLayout extends StatelessWidget {
   Widget _buildAppHeader() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         SvgPicture.asset(
           'assets/images/app-logo/rental-app-nobg.svg',
           width: 50,
           height: 50,
-          fit: BoxFit.fitWidth,
+          fit: BoxFit.contain,
           color: Colors.white,
         ),
-        const SizedBox(width: 12),
-        Text(
-          'mobo rental',
-          style: const TextStyle(
-            fontFamily: 'YaroRg',
-            color: Colors.white,
-            fontSize: 28,
+        // YaroRg has extra descent, so the text sits visually high; nudge it
+        // down so its x-height lines up with the key icon's centre.
+        Transform.translate(
+          offset: const Offset(0, 2),
+          child: const Text(
+            'mobo rental',
+            style: TextStyle(
+              fontFamily: 'YaroRg',
+              color: Colors.white,
+              fontSize: 30,
+              height: 1.0,
+            ),
           ),
         ),
       ],
@@ -567,8 +573,11 @@ class LoginErrorDisplay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 40,
+    // A minimum, not a fixed height: one or two lines fill it exactly as
+    // before, while a longer message (a three-line one on a narrow phone) grows
+    // the row instead of overflowing it.
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 40),
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 320),
         switchInCurve: Curves.easeOut,
@@ -898,9 +907,6 @@ class LoginButton extends StatelessWidget {
           overlayColor: Colors.transparent,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
         ),
         child: isLoading && loadingWidget != null
             ? loadingWidget!
