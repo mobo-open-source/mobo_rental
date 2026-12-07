@@ -187,12 +187,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           if (provider.userData == null) {
             return ConnectionStatusWidget(
               serverUnreachable: true,
-              onRetry: () => provider.fetchUserProfile(forceRefresh: true),
+              onRetry: () => provider.fetchUserProfile(),
             );
           }
 
           return RefreshIndicator(
-            onRefresh: () => provider.fetchUserProfile(forceRefresh: true),
+            onRefresh: () => provider.fetchUserProfile(),
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               child: Column(
@@ -258,47 +258,58 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
         ],
       ),
-      child: Column(
-        children: [
-          ActionTile(
-            title: 'Settings',
-            subtitle: 'App preferences and sync options',
-            icon: HugeIcons.strokeRoundedSettings01,
-            onTap: () async {
-              try {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => SettingsScreen()),
-                );
-              } catch (_) {}
-            },
-          ),
-          Divider(
-            height: 1,
-            color: isDark ? Colors.grey[800] : Colors.grey[200],
-          ),
-          const SwitchAccountWidget(),
-          Divider(
-            height: 1,
-            color: isDark ? Colors.grey[800] : Colors.grey[200],
-          ),
+      // Its own Material: ListTile paints its ink on the nearest one, which
+      // the decorated Container above would otherwise hide.
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            ActionTile(
+              title: 'Settings',
+              subtitle: 'App preferences and sync options',
+              icon: HugeIcons.strokeRoundedSettings01,
+              onTap: () async {
+                try {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (context) => SettingsScreen()),
+                  );
+                } catch (_) {}
+              },
+            ),
+            Divider(
+              height: 1,
+              color: isDark ? Colors.grey[800] : Colors.grey[200],
+            ),
+            const SwitchAccountWidget(),
+            Divider(
+              height: 1,
+              color: isDark ? Colors.grey[800] : Colors.grey[200],
+            ),
 
-          Builder(
-            builder: (outerCtx) => ChangeNotifierProvider<LogoutViewModel>(
-              create: (_) => LogoutViewModel(),
-              child: Builder(
-                builder: (ctx) => ActionTile(
-                  title: 'Logout',
-                  subtitle: 'Sign out from this device',
-                  icon: HugeIcons.strokeRoundedLogout01,
-                  destructive: true,
-                  trailing: const SizedBox.shrink(),
-                  onTap: () => ctx.read<LogoutViewModel>().confirmLogout(ctx),
+            Builder(
+              builder: (outerCtx) => ChangeNotifierProvider<LogoutViewModel>(
+                create: (_) => LogoutViewModel(),
+                child: Builder(
+                  builder: (ctx) => ActionTile(
+                    title: 'Logout',
+                    subtitle: 'Sign out from this device',
+                    icon: HugeIcons.strokeRoundedLogout01,
+                    iconColorOverride: Theme.of(context).primaryColor,
+                    // Plain red, not the brand colour, so it reads as a
+                    // sign-out action.
+                    titleColorOverride: Colors.red,
+                    titleWeightOverride: FontWeight.w600,
+                    trailing: const SizedBox.shrink(),
+                    onTap: () => ctx.read<LogoutViewModel>().confirmLogout(ctx),
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

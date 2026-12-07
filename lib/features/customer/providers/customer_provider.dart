@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:mobo_rental/Core/odoo/odoo_calls.dart';
+import 'package:mobo_rental/Core/odoo/odoo_compat.dart';
 import 'package:mobo_rental/Core/services/odoo_session_manager.dart';
 import 'package:mobo_rental/Core/services/review_service.dart';
 import 'package:mobo_rental/features/customer/providers/cusyomer_field_get_service.dart';
+import 'package:mobo_rental/shared/search/customer_search_catalog.dart';
+import 'package:mobo_rental/shared/search/mobo_search_catalog.dart';
 
 /// Provider for managing customer lists, search, pagination, and grouping.
 class CustomerProvider extends ChangeNotifier {
@@ -18,11 +22,9 @@ class CustomerProvider extends ChangeNotifier {
   int _totalCount = 0;
   String _currentSearchQuery = '';
 
-  // Filter State
-  bool _showActiveOnly = true;
-  bool _showCompaniesOnly = false;
-  bool _showIndividualsOnly = false;
-  bool _showCreditBreachesOnly = false;
+  // Filter State — ids from CustomerSearchCatalog, which mirrors Odoo's own
+  // partner search view for the connected server's version.
+  Set<String> _selectedFilterIds = {};
   DateTime? _startDate;
   DateTime? _endDate;
 
@@ -48,10 +50,30 @@ class CustomerProvider extends ChangeNotifier {
   int get currentOffset => _currentOffset;
   int get limit => _limit;
   bool get isAdmin => _isAdmin;
-  bool get showActiveOnly => _showActiveOnly;
-  bool get showCompaniesOnly => _showCompaniesOnly;
-  bool get showIndividualsOnly => _showIndividualsOnly;
-  bool get showCreditBreachesOnly => _showCreditBreachesOnly;
+  Set<String> get selectedFilterIds => _selectedFilterIds;
+
+  /// The filters this server actually offers.
+  List<MoboSearchFilter> get availableFilters =>
+      CustomerSearchCatalog.filters(OdooCompat.cached);
+
+  List<MoboGroupByOption> get availableGroupBys =>
+      CustomerSearchCatalog.groupBys();
+
+  /// The section heading for records with no value in the grouped field.
+  ///
+  /// "Undefined" said nothing about what was missing — grouping by Country
+  /// and by Salesperson both landed there with the same label. Naming the
+  /// field instead ("No Country", "No Salesperson") makes the empty group as
+  /// self-explanatory as every other one, which already reads as the value
+  /// itself.
+  String get _undefinedGroupLabel {
+    final field = _selectedGroupBy;
+    for (final option in availableGroupBys) {
+      if (option.field == field) return 'No ${option.label}';
+    }
+    return 'Not Set';
+  }
+
   DateTime? get startDate => _startDate;
   DateTime? get endDate => _endDate;
 
@@ -64,15 +86,10 @@ class CustomerProvider extends ChangeNotifier {
   bool get hasNextPage => _currentOffset + _limit < _totalCount;
   bool get hasPreviousPage => _currentOffset > 0;
 
-  int get activeFiltersCount {
-    int count = 0;
-    if (_showActiveOnly) count++;
-    if (_showCompaniesOnly) count++;
-    if (_showIndividualsOnly) count++;
-    if (_showCreditBreachesOnly) count++;
-    if (_startDate != null || _endDate != null) count++;
-    return count;
-  }
+  /// Ticked filters, plus the date range as one.
+  int get activeFiltersCount =>
+      _selectedFilterIds.length +
+      ((_startDate != null || _endDate != null) ? 1 : 0);
 
   int get startRecord => _totalCount == 0 ? 0 : _currentOffset + 1;
   int get endRecord => (_currentOffset + _limit) > _totalCount
@@ -86,15 +103,17 @@ class CustomerProvider extends ChangeNotifier {
   /// Clears all customer data and resets filters/pagination.
   Future<void> clearData() async {
     _customers.clear();
-    _isLoading = false;
+    // True, not false — see the matching comment in
+    // ProductProvider.clearData. A screen that sees "not loading, nothing to
+    // show" on its first build renders the empty state for a frame before
+    // its own refetch (triggered because the list is now empty) flips this
+    // back; true is this field's own fresh-provider default and skips that.
+    _isLoading = true;
     _error = null;
     _currentOffset = 0;
     _totalCount = 0;
     _currentSearchQuery = '';
-    _showActiveOnly = true;
-    _showCompaniesOnly = false;
-    _showIndividualsOnly = false;
-    _showCreditBreachesOnly = false;
+    _selectedFilterIds = {};
     _startDate = null;
     _endDate = null;
     _selectedGroupBy = null;
@@ -103,6 +122,11 @@ class CustomerProvider extends ChangeNotifier {
     _groupDomainLookup.clear(); // Clear domains
     _isFieldsFetched = false;
     _availableFields.clear();
+    // Rights belong to the previous account: a stale _isAdmin makes the next
+    // read ask for `total_invoiced`, which a non-accounting user can't read.
+    _permissionsLoaded = false;
+    _isAdmin = false;
+    _canViewCustomerDetails = false;
     notifyListeners();
   }
 
@@ -181,39 +205,52 @@ class CustomerProvider extends ChangeNotifier {
     }
   }
 
+  /// The fields a customer row is read with.
+  ///
+  /// `company_name` is asked for only where the server has it: Odoo 20 removed
+  /// it, and a read that names a missing field fails whole — which is how every
+  /// customer list came back empty there. The detail screen shows the employer
+  /// from `parent_id` when it is given one, so that is read in its place.
+  List<String> _customerReadFields() => [
+    'name',
+    'email',
+    'phone',
+    'vat',
+    'street',
+    'street2',
+    'city',
+    'zip',
+    'website',
+    'comment',
+    'function',
+    'industry_id',
+    // The employer: a free-text name where Odoo has one, the linked company on
+    // 20, which dropped the text field.
+    if (OdooCompat.cached.partnerHasCompanyFields)
+      'company_name'
+    else
+      'parent_id',
+    'lang',
+    'tz',
+    'user_id',
+    'property_payment_term_id',
+    'country_id',
+    'state_id',
+    'image_128',
+    'customer_rank',
+    'supplier_rank',
+    'is_company',
+    'create_date',
+    'write_date',
+    'currency_id',
+    'active',
+    'partner_latitude',
+    'partner_longitude',
+  ];
+
   /// Helper method to build the list of fields based on permissions
   List<String> _getFieldsToFetch() {
-    List<String> fields = [
-      'name',
-      'email',
-      'phone',
-      'vat',
-      'street',
-      'street2',
-      'city',
-      'zip',
-      'website',
-      'comment',
-      'function',
-      'industry_id',
-      'company_name',
-      'lang',
-      'tz',
-      'user_id',
-      'property_payment_term_id',
-      'country_id',
-      'state_id',
-      'image_128',
-      'customer_rank',
-      'supplier_rank',
-      'is_company',
-      'create_date',
-      'write_date',
-      'currency_id',
-      'active',
-      'partner_latitude',
-      'partner_longitude',
-    ];
+    final fields = _customerReadFields();
 
     // Only add financial fields if the user is an Admin
     if (_isAdmin) {
@@ -298,6 +335,9 @@ class CustomerProvider extends ChangeNotifier {
       _currentSearchQuery = search;
       notifyListeners();
 
+      // Lets the server confirm its partner model before the domain and field
+      // list below are built from it; a no-op once answered for this account.
+      await OdooCompat.current();
       final List<dynamic> domain = _buildDomain(search);
 
       final countResult = await OdooSessionManager.callKwWithCompany({
@@ -412,58 +452,39 @@ class CustomerProvider extends ChangeNotifier {
 
       final domain = _buildDomain(_currentSearchQuery);
 
-      // FIXED: Added 'fields' to kwargs
-      final result = await OdooSessionManager.callKwWithCompany({
-        'model': 'res.partner',
-        'method': 'read_group',
-        'args': [domain],
-        'kwargs': {
-          'fields': [_selectedGroupBy],
-          'groupby': [_selectedGroupBy],
-          'lazy': false,
-        },
-      });
+      // `read_group` takes different arguments on Odoo 20 than on every
+      // release before it; the helper calls whichever the server has.
+      final groups = await OdooCalls.readGroups(
+        model: 'res.partner',
+        domain: domain,
+        groupBy: _selectedGroupBy!,
+      );
 
-      if (result is List) {
-        _groupSummary.clear();
-        _groupDomainLookup.clear();
+      _groupSummary.clear();
+      _groupDomainLookup.clear();
 
-        for (final group in result) {
-          if (group is Map) {
-            final rawValue = group[_selectedGroupBy];
+      for (final group in groups) {
+        final rawValue = group.value;
 
-            // 1. Determine the Group Name (Key)
-            String groupKey;
-            if (rawValue == null || rawValue == false) {
-              groupKey = 'Undefined';
-            } else if (rawValue is List && rawValue.isNotEmpty) {
-              // [ID, Name] tuple
-              groupKey = rawValue.length > 1
-                  ? rawValue[1].toString()
-                  : 'Unknown';
-            } else {
-              groupKey = rawValue.toString();
-            }
-
-            if (groupKey.isEmpty) groupKey = 'Undefined';
-
-            // 2. Store Count
-            _groupSummary[groupKey] =
-                group['${_selectedGroupBy}_count'] ?? group['__count'] ?? 0;
-
-            // 3. Store the Odoo-provided Domain
-            if (group.containsKey('__domain')) {
-              _groupDomainLookup[groupKey] = group['__domain'];
-            } else {
-              _groupDomainLookup[groupKey] = _buildFallbackGroupDomain(
-                rawValue,
-                _selectedGroupBy!,
-              );
-            }
-          }
+        // 1. Determine the Group Name (Key)
+        String groupKey;
+        if (rawValue == null || rawValue == false) {
+          groupKey = _undefinedGroupLabel;
+        } else if (rawValue is List && rawValue.isNotEmpty) {
+          // [ID, Name] tuple
+          groupKey = rawValue.length > 1 ? rawValue[1].toString() : 'Unknown';
+        } else {
+          groupKey = rawValue.toString();
         }
-      }
-    } catch (e) {
+
+        if (groupKey.isEmpty) groupKey = _undefinedGroupLabel;
+
+        // 2. Store Count
+        _groupSummary[groupKey] = group.count;
+
+        // 3. Store the domain that selects exactly this group
+        _groupDomainLookup[groupKey] = group.domain;
+      }    } catch (e) {
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -491,37 +512,7 @@ class CustomerProvider extends ChangeNotifier {
         'method': 'search_read',
         'args': [targetDomain], // Use the captured domain directly
         'kwargs': {
-          'fields': [
-            'name',
-            'email',
-            'phone',
-            'vat',
-            'street',
-            'street2',
-            'city',
-            'zip',
-            'website',
-            'comment',
-            'function',
-            'industry_id',
-            'company_name',
-            'lang',
-            'tz',
-            'user_id',
-            'property_payment_term_id',
-            'country_id',
-            'state_id',
-            'image_128',
-            'customer_rank',
-            'supplier_rank',
-            'is_company',
-            'create_date',
-            'write_date',
-            'currency_id',
-            'active',
-            'partner_latitude',
-            'partner_longitude',
-          ],
+          'fields': _customerReadFields(),
           'order': 'name asc',
         },
       });
@@ -549,78 +540,60 @@ class CustomerProvider extends ChangeNotifier {
   // ==========================================
 
   List<dynamic> _buildDomain(String search) {
-    final List<dynamic> domain = [];
-    domain.add(['customer_rank', '>', 0]);
+    final selected = _selectedFilterIds;
 
-    if (_showActiveOnly) domain.add(['active', '=', true]);
-    if (_showCompaniesOnly) domain.add(['is_company', '=', true]);
-    if (_showIndividualsOnly) domain.add(['is_company', '=', false]);
+    final extra = <List<dynamic>>[
+      ...CustomerSearchCatalog.baseDomain,
+      // Odoo's own "Archived" filter is the only thing that should widen the
+      // list to inactive records.
+      if (!selected.contains('inactive')) ['active', '=', true],
+      if (_startDate != null)
+        [
+          'create_date',
+          '>=',
+          '${_startDate!.toIso8601String().split('T')[0]} 00:00:00',
+        ],
+      if (_endDate != null)
+        [
+          'create_date',
+          '<=',
+          '${_endDate!.toIso8601String().split('T')[0]} 23:59:59',
+        ],
+    ];
 
-    if (_startDate != null || _endDate != null) {
-      if (_startDate != null) {
-        final startStr = _startDate!.toIso8601String().split('T')[0];
-        domain.add(['create_date', '>=', '$startStr 00:00:00']);
-      }
-      if (_endDate != null) {
-        final endStr = _endDate!.toIso8601String().split('T')[0];
-        domain.add(['create_date', '<=', '$endStr 23:59:59']);
-      }
-    }
+    final domain = MoboDomainBuilder.build(
+      available: availableFilters,
+      selectedIds: selected,
+      ctx: MoboFilterContext(
+        uid: OdooSessionManager.currentUid,
+        now: DateTime.now(),
+      ),
+      extra: extra,
+    );
 
+    // Odoo's own search field: name, reference, email, VAT or registry.
     if (search.isNotEmpty) {
-      domain.add('|');
-      domain.add(['name', 'ilike', search]);
-      domain.add('|');
-      domain.add(['email', 'ilike', search]);
-      domain.add('|');
-      domain.add(['phone', 'ilike', search]);
-      domain.add(['company_name', 'ilike', search]);
+      domain.addAll(CustomerSearchCatalog.searchDomain(OdooCompat.cached, search));
     }
 
     return domain;
   }
 
-  List<dynamic> _buildFallbackGroupDomain(dynamic rawValue, String groupBy) {
-    final List<dynamic> domain = _buildDomain(_currentSearchQuery);
-
-    dynamic searchValue = rawValue;
-
-    if (rawValue == null || rawValue == false) {
-      searchValue = false;
-    } else if (rawValue is List && rawValue.isNotEmpty) {
-      // For relational fields (Many2one), take the ID
-      searchValue = rawValue[0];
-    }
-
-    domain.add([groupBy, '=', searchValue]);
-    return domain;
-  }
-
-  /// Updates the filter state and notifies listeners.
-  void setFilterState({
-    bool? showActiveOnly,
-    bool? showCompaniesOnly,
-    bool? showIndividualsOnly,
-    DateTime? startDate,
-    DateTime? endDate,
-  }) {
-    if (showActiveOnly != null) _showActiveOnly = showActiveOnly;
-    if (showCompaniesOnly != null) _showCompaniesOnly = showCompaniesOnly;
-    if (showIndividualsOnly != null) _showIndividualsOnly = showIndividualsOnly;
-    if (startDate != null) _startDate = startDate;
-    if (endDate != null) _endDate = endDate;
+  /// Replaces the ticked filters and date range with what the sheet returned.
+  ///
+  /// The dates are assigned outright rather than only when non-null, so
+  /// clearing one in the sheet actually clears it here.
+  void setFilters(Set<String> filterIds, {DateTime? from, DateTime? to}) {
+    _selectedFilterIds = {...filterIds};
+    _startDate = from;
+    _endDate = to;
+    _currentOffset = 0;
     notifyListeners();
   }
 
   /// Clears all active filters and grouping settings.
   void clearFilters() {
-    // 1. Keep "Active Only" as TRUE
-    _showActiveOnly = true;
-
-    // 2. Reset other filters to FALSE/NULL
-    _showCompaniesOnly = false;
-    _showIndividualsOnly = false;
-    _showCreditBreachesOnly = false;
+    _selectedFilterIds = {};
     _startDate = null;
     _endDate = null;
 
@@ -807,15 +780,124 @@ class CustomerProvider extends ChangeNotifier {
         : <Map<String, dynamic>>[];
   }
 
+  // res.partner's field name -> {type, relation}. Keyed by server+database so
+  // switching accounts between a 17 and a 19 server doesn't reuse the wrong
+  // schema.
+  Map<String, Map<String, dynamic>>? _partnerFieldsCache;
+  String? _partnerFieldsCacheKey;
+
+  Future<Map<String, Map<String, dynamic>>> _partnerFields() async {
+    final session = await OdooSessionManager.getCurrentSession();
+    final key = '${session?.serverUrl}|${session?.database}';
+    if (_partnerFieldsCache != null && _partnerFieldsCacheKey == key) {
+      return _partnerFieldsCache!;
+    }
+    final result = await OdooSessionManager.callKwWithCompany({
+      'model': 'res.partner',
+      'method': 'fields_get',
+      'args': [],
+      'kwargs': {
+        'attributes': ['type', 'relation'],
+      },
+    });
+    final fields = <String, Map<String, dynamic>>{};
+    if (result is Map) {
+      result.forEach((name, attrs) {
+        if (attrs is Map) {
+          fields[name.toString()] = Map<String, dynamic>.from(attrs);
+        }
+      });
+    }
+    _partnerFieldsCache = fields;
+    _partnerFieldsCacheKey = key;
+    return fields;
+  }
+
+  /// Fits the form's values to the fields this server actually has.
+  ///
+  /// res.partner differs across 17/18/19: `mobile` and `title` exist on 17
+  /// and 18 but were removed in 19, and Odoo rejects the whole create/write
+  /// for a single unknown key. `industry_id` is a Many2one on all three, so
+  /// the typed name is resolved to a record id the way Odoo's own many2one
+  /// input does (match by name, else quick-create via name_create).
+  Future<Map<String, dynamic>> _preparePartnerVals(
+    Map<String, dynamic> vals,
+  ) async {
+    final Map<String, Map<String, dynamic>> fields;
+    try {
+      fields = await _partnerFields();
+    } catch (_) {
+      // Without the schema, send as-is and let the server report the error.
+      return vals;
+    }
+    if (fields.isEmpty) return vals;
+
+    final prepared = <String, dynamic>{};
+    for (final entry in vals.entries) {
+      final field = fields[entry.key];
+      if (field == null) continue;
+
+      final value = entry.value;
+      if (field['type'] == 'many2one' && value is String) {
+        final id = await _resolveMany2one(field['relation'] as String?, value);
+        if (id != null) prepared[entry.key] = id;
+        continue;
+      }
+      prepared[entry.key] = value;
+    }
+
+    // 19 merged mobile into phone; keep the number rather than dropping it.
+    final mobile = vals['mobile'];
+    if (!fields.containsKey('mobile') &&
+        mobile is String &&
+        mobile.isNotEmpty &&
+        (prepared['phone'] == null || prepared['phone'].toString().isEmpty)) {
+      prepared['phone'] = mobile;
+    }
+
+    return prepared;
+  }
+
+  Future<int?> _resolveMany2one(String? model, String name) async {
+    final text = name.trim();
+    if (model == null || text.isEmpty) return null;
+    try {
+      final found = await OdooSessionManager.callKwWithCompany({
+        'model': model,
+        'method': 'search',
+        'args': [
+          [
+            ['name', '=ilike', text],
+          ],
+        ],
+        'kwargs': {'limit': 1},
+      });
+      if (found is List && found.isNotEmpty && found.first is int) {
+        return found.first as int;
+      }
+      final created = await OdooSessionManager.callKwWithCompany({
+        'model': model,
+        'method': 'name_create',
+        'args': [text],
+        'kwargs': {},
+      });
+      if (created is List && created.isNotEmpty && created.first is int) {
+        return created.first as int;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   /// Creates a new customer record in Odoo with the provided [customerData].
   Future<int> createCustomer(Map<String, dynamic> customerData) async {
     try {
       _isLoading = true;
       notifyListeners();
+      final vals = await _preparePartnerVals(customerData);
       final result = await OdooSessionManager.callKwWithCompany({
         'model': 'res.partner',
         'method': 'create',
-        'args': [customerData],
+        'args': [vals],
         'kwargs': {},
       });
       await loadCustomers();
@@ -834,12 +916,13 @@ class CustomerProvider extends ChangeNotifier {
     try {
       _isLoading = true;
       notifyListeners();
+      final vals = await _preparePartnerVals(customerData);
       final result = await OdooSessionManager.callKwWithCompany({
         'model': 'res.partner',
         'method': 'write',
         'args': [
           [id],
-          customerData,
+          vals,
         ],
         'kwargs': {},
       });
@@ -900,8 +983,6 @@ class CustomerProvider extends ChangeNotifier {
           }
         }
       }
-
-
 
       return {
         'total_orders': totalOrdersCount,

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../Core/services/connectivity_service.dart';
 
-class ConnectionStatusBanner extends StatefulWidget implements PreferredSizeWidget {
+class ConnectionStatusBanner extends StatefulWidget
+    implements PreferredSizeWidget {
   const ConnectionStatusBanner({super.key});
 
   @override
@@ -58,7 +59,9 @@ class _ConnectionStatusBannerState extends State<ConnectionStatusBanner> {
                 message,
                 style: TextStyle(
                   fontSize: 12,
-                  color: isDark ? const Color(0xFFFFB3B3) : const Color(0xFFB00020),
+                  color: isDark
+                      ? const Color(0xFFFFB3B3)
+                      : const Color(0xFFB00020),
                   fontWeight: FontWeight.w600,
                 ),
               ),

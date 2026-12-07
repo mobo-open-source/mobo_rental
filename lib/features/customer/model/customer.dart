@@ -79,6 +79,23 @@ class Customer {
       return null;
     }
 
+    /// The display name of a relational field.
+    ///
+    /// Odoo sends a many2one as `[id, name]`, but a many2many — `category_id`
+    /// on a partner is one — as a bare list of ids, `[3]` or `[3, 7]`. Reading
+    /// `value[1]` blindly crashed on a contact with exactly one tag, and would
+    /// have returned an id as a name on a contact with two. Only a pair whose
+    /// second element is text is a name; anything else has none to show
+    /// without a second request.
+    String? relationName(dynamic value) {
+      if (value == null || value == false) return null;
+      if (value is List) {
+        if (value.length >= 2 && value[1] is String) return value[1] as String;
+        return null;
+      }
+      return value.toString();
+    }
+
     return Customer(
       id: getInt(json['id']),
       name: json['name'] ?? '',
@@ -97,33 +114,17 @@ class Customer {
       supplierRank: json['supplier_rank'] is int ? json['supplier_rank'] : 0,
       image128: getString(json['image_128']),
       companyType: getString(json['company_type']),
-      title: json['title'] is List && (json['title'] as List).isNotEmpty
-          ? json['title'][1].toString()
-          : getString(json['title']),
+      title: relationName(json['title']),
       function: getString(json['function']),
       lang: getString(json['lang']),
-      category:
-          json['category_id'] is List &&
-              (json['category_id'] as List).isNotEmpty
-          ? json['category_id'][1].toString()
-          : getString(json['category_id']),
+      category: relationName(json['category_id']),
       countryId: getInt(json['country_id']),
-      countryName:
-          json['country_id'] is List && (json['country_id'] as List).isNotEmpty
-          ? json['country_id'][1].toString()
-          : null,
+      countryName: relationName(json['country_id']),
       stateId: getInt(json['state_id']),
-      stateName:
-          json['state_id'] is List && (json['state_id'] as List).isNotEmpty
-          ? json['state_id'][1].toString()
-          : null,
+      stateName: relationName(json['state_id']),
       ref: getString(json['ref']),
       active: json['active'] ?? true,
-      industry:
-          json['industry_id'] is List &&
-              (json['industry_id'] as List).isNotEmpty
-          ? json['industry_id'][1].toString()
-          : getString(json['industry_id']),
+      industry: relationName(json['industry_id']),
       creditLimit: getString(json['credit_limit']),
       companyName: getString(json['company_name']),
       createDate: json['create_date'] != null

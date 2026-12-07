@@ -7,12 +7,7 @@ class LoadingIndicator extends StatelessWidget {
   final Color? color;
   final double size;
 
-  const LoadingIndicator({
-    super.key,
-    this.message,
-    this.color,
-    this.size = 40,
-  });
+  const LoadingIndicator({super.key, this.message, this.color, this.size = 40});
 
   @override
   Widget build(BuildContext context) {
@@ -59,4 +54,3 @@ class SmallLoadingIndicator extends StatelessWidget {
     );
   }
 }
-

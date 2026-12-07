@@ -1,19 +1,20 @@
+import 'dart:typed_data';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_typeahead/flutter_typeahead.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:loading_animation_widget/loading_animation_widget.dart';
-import 'package:mobo_rental/Core/Widgets/common/alert_dialog.dart';
-import 'package:mobo_rental/features/rental_orders/models/order_line_model.dart';
 import 'package:mobo_rental/features/rental_orders/models/product_model.dart';
 import 'package:mobo_rental/features/rental_orders/models/tax_model.dart';
 import 'package:mobo_rental/features/rental_orders/providers/create_rental_provider.dart';
 import 'package:mobo_rental/Core/Widgets/common/paddings.dart';
 import 'package:mobo_rental/Core/Widgets/common/textfrom.dart';
 import 'package:mobo_rental/features/rental_orders/widgets/product_conteiner.dart';
-import 'package:mobo_rental/features/rental_orders/widgets/rental_order_widget.dart';
+import 'package:mobo_rental/shared/design/mobo_tokens.dart';
+import 'package:mobo_rental/shared/widgets/mobo/mobo_field_shell.dart';
 import 'package:provider/provider.dart';
+import 'package:mobo_rental/shared/widgets/snackbars/custom_snackbar.dart';
 
 // --- REUSABLE WIDGETS ---
 
@@ -26,18 +27,10 @@ Widget mainCard({
   return Container(
     width: double.infinity,
     decoration: BoxDecoration(
-      boxShadow: isDark
-          ? []
-          : [
-              BoxShadow(
-                offset: const Offset(-1, 0),
-                spreadRadius: 1,
-                blurRadius: 2,
-                color: Colors.grey.shade300,
-              ),
-            ],
-      color: isDark ? Colors.grey[850] : Colors.white,
-      borderRadius: BorderRadius.circular(20),
+      boxShadow: isDark ? const [] : MoboShadows.faded,
+      color: isDark ? Colors.grey[900] : Colors.white,
+      // The sale create-quotation form's section-card radius.
+      borderRadius: BorderRadius.circular(16),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -47,18 +40,30 @@ Widget mainCard({
           child: CustomText(
             text: title,
             size: 18,
-            fontweight: FontWeight.w800,
+            fontweight: FontWeight.bold,
             textcolor: isDark ? Colors.white : Colors.black,
           ),
         ),
-        Divider(color: isDark ? Colors.grey[700] : Colors.grey.shade200),
-        Padding(padding: const EdgeInsets.all(16), child: child),
+        // The grey rule under the card heading (events' formCardDivider).
+        Divider(
+          height: 1,
+          color: isDark ? Colors.grey[700] : Colors.grey.shade200,
+        ),
+        // 23 below, not 16: the heading's line box adds ~5px of leading above
+        // its glyphs, so the top of the card reads as ~21px. Matching it keeps
+        // the space above the heading and below the last field equal.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 23),
+          child: child,
+        ),
       ],
     ),
   );
 }
 
 /// A standard text field widget used in the rental creation flow.
+///
+/// Drawn by the Mobo design system, like every other create/edit form field.
 Widget commonTextField({
   TextEditingController? controller,
   required String hint,
@@ -73,41 +78,132 @@ Widget commonTextField({
   FocusNode? focusNode,
   required BuildContext ctx,
 }) {
-  return TextFormField(
-    focusNode: focusNode,
-    onTapOutside: (PointerDownEvent event) {
-      FocusManager.instance.primaryFocus?.unfocus();
-      if (unfocus != null) unfocus();
-    },
-    showCursor: showCursor,
-    onTap: ontap,
-    readOnly: readonly,
+  return _MoboCommonField(
     controller: controller,
+    hint: hint,
+    icon: icon,
+    onTap: ontap,
     onChanged: onchange,
-    decoration: InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(color: Colors.black38),
-      prefixIcon: Icon(icon, color: Colors.black38),
-      suffixIcon: IconButton(
-        icon: Icon(
-          isDropShown == false ? Icons.arrow_drop_down : Icons.arrow_drop_up,
-          color: Colors.black45,
-        ),
-        onPressed: onTapSuffix,
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: Theme.of(ctx).primaryColor),
-      ),
-      filled: true,
-      fillColor: const Color(0xfff5f5f5),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide.none,
-      ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
-    ),
+    readOnly: readonly,
+    showCursor: showCursor,
+    onTapSuffix: onTapSuffix,
+    isDropShown: isDropShown,
+    unfocus: unfocus,
+    focusNode: focusNode,
   );
+}
+
+/// Owns the focus node so the shell can draw the focus border, which a plain
+/// helper function cannot do.
+class _MoboCommonField extends StatefulWidget {
+  const _MoboCommonField({
+    required this.hint,
+    required this.readOnly,
+    this.controller,
+    this.icon,
+    this.onTap,
+    this.onChanged,
+    this.showCursor,
+    this.onTapSuffix,
+    this.isDropShown,
+    this.unfocus,
+    this.focusNode,
+  });
+
+  final TextEditingController? controller;
+  final String hint;
+  final IconData? icon;
+  final VoidCallback? onTap;
+  final ValueChanged<String>? onChanged;
+  final bool readOnly;
+  final bool? showCursor;
+  final VoidCallback? onTapSuffix;
+  final bool? isDropShown;
+  final VoidCallback? unfocus;
+  final FocusNode? focusNode;
+
+  @override
+  State<_MoboCommonField> createState() => _MoboCommonFieldState();
+}
+
+class _MoboCommonFieldState extends State<_MoboCommonField> {
+  FocusNode? _ownedFocusNode;
+
+  FocusNode get _focusNode =>
+      widget.focusNode ?? (_ownedFocusNode ??= FocusNode());
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(_onFocusChanged);
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_onFocusChanged);
+    _ownedFocusNode?.dispose();
+    super.dispose();
+  }
+
+  void _onFocusChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.mobo;
+
+    return MoboFieldShell(
+      isFocused: _focusNode.hasFocus,
+      child: Row(
+        children: [
+          if (widget.icon != null) ...[
+            Icon(widget.icon, size: 20, color: colors.textSecondary),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: TextField(
+              controller: widget.controller,
+              focusNode: _focusNode,
+              readOnly: widget.readOnly,
+              showCursor: widget.showCursor,
+              onTap: widget.onTap,
+              onChanged: widget.onChanged,
+              onTapOutside: (_) {
+                FocusManager.instance.primaryFocus?.unfocus();
+                widget.unfocus?.call();
+              },
+              cursorColor: colors.primary,
+              style: MoboType.fieldValue(colors.textPrimary),
+              decoration: InputDecoration(
+                isDense: true,
+                isCollapsed: true,
+                hintText: widget.hint,
+                hintStyle: MoboType.hint(
+                  colors.isDark ? Colors.grey[400]! : Colors.grey[600]!,
+                  size: 15,
+                ),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                disabledBorder: InputBorder.none,
+              ),
+            ),
+          ),
+          GestureDetector(
+            onTap: widget.onTapSuffix,
+            child: HugeIcon(
+              icon: widget.isDropShown == false
+                  ? HugeIcons.strokeRoundedArrowDown01
+                  : HugeIcons.strokeRoundedArrowUp01,
+              size: 22,
+              color: colors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// A dropdown field widget used in the rental creation flow.
@@ -117,48 +213,71 @@ Widget dropdownField({
   required VoidCallback onTap,
   VoidCallback? showList,
 }) {
-  return GestureDetector(
-    onTap: onTap,
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
-      decoration: BoxDecoration(
-        color: const Color(0xfff5f5f5),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          if (icon != null) Icon(icon, color: Colors.black38),
-          if (icon != null) const SizedBox(width: 12),
-          Expanded(
-            child: Text(hint, style: const TextStyle(color: Colors.black38)),
-          ),
-          GestureDetector(
-            onTap: showList,
-            child: const Icon(Icons.arrow_drop_down, color: Colors.black45),
-          ),
-        ],
-      ),
-    ),
+  return Builder(
+    builder: (context) {
+      final colors = context.mobo;
+
+      return MoboFieldShell(
+        onTap: onTap,
+        child: Row(
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 20, color: colors.textSecondary),
+              const SizedBox(width: 8),
+            ],
+            Expanded(
+              child: Text(
+                hint,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: MoboType.hint(
+                  colors.isDark ? Colors.grey[400]! : Colors.grey[600]!,
+                  size: 15,
+                ),
+              ),
+            ),
+            GestureDetector(
+              onTap: showList,
+              child: HugeIcon(
+                icon: HugeIcons.strokeRoundedArrowDown01,
+                size: 22,
+                color: colors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      );
+    },
   );
 }
 
 Widget notesField(String text, TextEditingController controller) {
-  return Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: const Color(0xfff5f5f5),
-      borderRadius: BorderRadius.circular(16),
-    ),
-    child: TextField(
-      controller: controller,
-      minLines: 3,
-      maxLines: 6,
-      decoration: InputDecoration(
-        border: InputBorder.none,
-        hintText: text,
-        hintStyle: const TextStyle(color: Colors.black38),
-      ),
-    ),
+  return Builder(
+    builder: (context) {
+      final colors = context.mobo;
+
+      return MoboFieldShell(
+        child: TextField(
+          controller: controller,
+          minLines: 3,
+          maxLines: 6,
+          cursorColor: colors.primary,
+          style: MoboType.fieldValue(colors.textPrimary),
+          decoration: InputDecoration(
+            isDense: true,
+            isCollapsed: true,
+            hintText: text,
+            hintStyle: MoboType.hint(
+              colors.isDark ? Colors.grey[400]! : Colors.grey[600]!,
+              size: 15,
+            ),
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+          ),
+        ),
+      );
+    },
   );
 }
 
@@ -166,31 +285,145 @@ final SuggestionsController<TaxModel> taxSuggestionsController =
     SuggestionsController<TaxModel>();
 
 /// A date picker field widget.
+///
+/// [isdark] is ignored — the shell resolves light and dark from the theme.
 Widget dateField(String dateText, VoidCallback onTap, bool isdark) {
-  return InkWell(
-    onTap: onTap,
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
-      decoration: BoxDecoration(
-        color: isdark ? Colors.grey[900] : const Color(0xfff5f5f5),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          HugeIcon(
-            icon: HugeIcons.strokeRoundedCalendar03,
-            size: 18,
-            color: isdark ? const Color(0xfff5f5f5) : Colors.black45,
-          ),
-          const SizedBox(width: 12),
-          Text(dateText, style: const TextStyle(fontSize: 16)),
-        ],
-      ),
-    ),
+  return Builder(
+    builder: (context) {
+      final colors = context.mobo;
+
+      return MoboFieldShell(
+        onTap: onTap,
+        child: Row(
+          children: [
+            HugeIcon(
+              icon: HugeIcons.strokeRoundedCalendar03,
+              size: 18,
+              color: colors.textSecondary,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                dateText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: MoboType.fieldValue(colors.textPrimary),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
   );
 }
 
 /// A card widget that displays information about the selected customer.
+/// A label above a form control, with the design system's red asterisk when
+/// the field is required.
+///
+/// Which fields carry one comes from Odoo, not from taste: `partner_id` is
+/// `required=True` on `sale.order`, and the rental view marks
+/// `rental_start_date` / `rental_return_date` `required="has_rented_products"`.
+/// Expiration date, quotation date and payment terms are not required, so they
+/// do not get a star.
+Widget fieldLabel(
+  BuildContext context,
+  String text, {
+  bool isRequired = false,
+}) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        text,
+        style: TextStyle(
+          fontSize: 14,
+          color: isDark ? Colors.white.withAlpha(200) : Colors.black54,
+        ),
+      ),
+      // A separate Text rather than a rich span, so the label is still
+      // findable by its own words — same as MoboFieldShell does it.
+      if (isRequired)
+        Text(' *', style: TextStyle(fontSize: 14, color: context.mobo.error)),
+    ],
+  );
+}
+
+/// The product thumbnail in the picker.
+///
+/// Square with a soft radius rather than a circle — a product is a thing, not
+/// a person — and falls back to a package glyph on the brand tint when Odoo
+/// has no picture for it.
+Widget productThumbnail(
+  BuildContext context, {
+  required Uint8List? imageBytes,
+  double size = 34,
+}) {
+  final colors = context.mobo;
+  final hasImage = imageBytes != null && imageBytes.isNotEmpty;
+
+  return Container(
+    height: size,
+    width: size,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: colors.primaryTint,
+      borderRadius: BorderRadius.circular(8),
+      image: hasImage
+          ? DecorationImage(image: MemoryImage(imageBytes), fit: BoxFit.cover)
+          : null,
+    ),
+    child: hasImage
+        ? null
+        : Icon(
+            Icons.inventory_2_outlined,
+            size: size * 0.55,
+            color: colors.primary,
+          ),
+  );
+}
+
+/// The round customer avatar, shared by the picker rows and the selected card.
+///
+/// Falls back to the initial rather than a generic person glyph — in a list of
+/// ten customers with no photos, ten identical icons identify nobody.
+Widget customerAvatar(
+  BuildContext context, {
+  required Uint8List? imageBytes,
+  required String name,
+  double size = 48,
+}) {
+  final colors = context.mobo;
+  final hasImage = imageBytes != null && imageBytes.isNotEmpty;
+  final initial = name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
+
+  return Container(
+    height: size,
+    width: size,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: colors.primaryTint,
+      image: hasImage
+          ? DecorationImage(image: MemoryImage(imageBytes), fit: BoxFit.cover)
+          : null,
+    ),
+    child: hasImage
+        ? null
+        : Text(
+            initial,
+            style: MoboType.fieldValue(
+              colors.primary,
+            ).copyWith(fontSize: size * 0.4, fontWeight: FontWeight.w600),
+          ),
+  );
+}
+
+/// The tile under the customer field once a customer is chosen — the billing
+/// app's create-invoice "selected customer" tile: avatar, name (with a Company
+/// badge), address, a × to remove, and the contact details as chips.
 Widget CustomerCardWidget({
   required bool isTrailing,
   Widget? trailingIcon,
@@ -199,185 +432,142 @@ Widget CustomerCardWidget({
 }) {
   final provider = Provider.of<CreateRentalProvider>(context, listen: false);
   final customer = provider.selectedCustomer;
-  final imageBytes = customer?.imageBytes;
+  if (customer == null) return const SizedBox.shrink();
 
-  // 1. Check current theme brightness
   final isDark = Theme.of(context).brightness == Brightness.dark;
 
-  return Container(
-    padding: const EdgeInsets.all(16),
+  bool valid(String? f) =>
+      f != null &&
+      f.isNotEmpty &&
+      f.toLowerCase() != 'false' &&
+      f.toLowerCase() != 'null';
+
+  Widget chip(List<List<dynamic>> icon, String value) => Container(
+    margin: const EdgeInsets.only(right: 8, bottom: 8),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
     decoration: BoxDecoration(
-      boxShadow: [
-        BoxShadow(
-          offset: const Offset(2, 1),
-          // Dark mode usually requires subtler, darker shadows (or none)
-          color: isDark
-              ? Colors.black.withAlpha(50)
-              : Colors.grey.withAlpha(100),
-          blurRadius: 3,
-        ),
-      ],
-      // Dark card background vs White
-      color: isDark ? Colors.grey[850] : Colors.white,
+      color: isDark ? Colors.grey[850] : Colors.grey[100],
       borderRadius: BorderRadius.circular(12),
-      // Darker border for dark mode
-      border: Border.all(
-        color: isDark ? Colors.grey.shade800 : Colors.grey.shade200,
-        width: 1,
-      ),
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.start,
-          children: [
-            Container(
-              height: 55,
-              width: 55,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                // Adaptive placeholder background
-                color: isDark ? Colors.grey.shade700 : Colors.grey.shade200,
-                // Adaptive border
-                border: Border.all(
-                  color: isDark ? Colors.grey.shade600 : Colors.grey.shade400,
-                  width: 2,
-                ),
-                image: (imageBytes != null && imageBytes.isNotEmpty)
-                    ? DecorationImage(
-                        image: MemoryImage(imageBytes),
-                        fit: BoxFit.cover,
-                      )
-                    : null,
-              ),
-              child: (imageBytes == null || imageBytes.isEmpty)
-                  ? Icon(
-                      Icons.person_outline,
-                      size: 32,
-                      // Lighter icon on dark background
-                      color: isDark
-                          ? Colors.grey.shade300
-                          : Colors.grey.shade600,
-                    )
-                  : null,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                customer?.name ?? 'ABC',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  // White text for dark mode
-                  color: isDark ? Colors.white : Colors.black87,
-                ),
-              ),
-            ),
-            const Spacer(),
-            if (isTrailing)
-              GestureDetector(
-                onTap: trailingFunction,
-                child: Container(
-                  padding: const EdgeInsets.all(6),
-                  child: HugeIcon(
-                    icon: HugeIcons.strokeRoundedCancelCircleHalfDot,
-                    size: 25,
-                    color: isDark ? Colors.grey.shade400 : Colors.grey,
-                  ),
-                ),
-              ),
-          ],
+        HugeIcon(
+          icon: icon,
+          size: 14,
+          color: isDark ? Colors.grey[400] : Colors.grey[600],
         ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.start,
-          children: [
-            const SizedBox(height: 10),
-            CustomerDataFeild(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.email_outlined,
-                    size: 18,
-                    // Adaptive icon color
-                    color: isDark ? Colors.grey.shade400 : Colors.grey.shade500,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    (customer?.email != null &&
-                            customer!.email!.trim().isNotEmpty)
-                        ? customer.email!
-                        : 'No email available',
-                    style: TextStyle(
-                      fontSize: 14,
-                      // Adaptive text color
-                      color: isDark
-                          ? Colors.grey.shade400
-                          : Colors.grey.shade600,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 6),
-            CustomerDataFeild(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.start,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.phone,
-                    size: 18,
-                    color: isDark ? Colors.grey.shade400 : Colors.grey.shade500,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    (customer?.phone != null &&
-                            customer!.phone!.trim().isNotEmpty)
-                        ? customer.phone!
-                        : 'No phone number available',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: isDark
-                          ? Colors.grey.shade400
-                          : Colors.grey.shade600,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ],
+        const SizedBox(width: 4),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 12,
+            color: isDark ? Colors.grey[300] : Colors.grey[700],
+          ),
         ),
       ],
+    ),
+  );
+
+  return Card(
+    // Flat, as in the billing app: no card surface, shadow or border.
+    margin: EdgeInsets.zero,
+    elevation: 0,
+    color: Colors.transparent,
+    shadowColor: Colors.transparent,
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              customerAvatar(
+                context,
+                imageBytes: customer.imageBytes,
+                name: customer.name,
+                size: 40,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            customer.name,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 16,
+                              color: isDark ? Colors.white : Colors.black87,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (isTrailing)
+                IconButton(
+                  icon: const HugeIcon(icon: HugeIcons.strokeRoundedCancel01),
+                  onPressed: trailingFunction,
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            children: [
+              if (valid(customer.email))
+                chip(HugeIcons.strokeRoundedMail01, customer.email!),
+              if (valid(customer.phone))
+                chip(HugeIcons.strokeRoundedCall, customer.phone!),
+            ],
+          ),
+        ],
+      ),
     ),
   );
 }
 
-// --- MAIN FUNCTION TO OPEN DIALOG ---
+// --- ADD A PRODUCT TO THE ORDER ---
 
-void openProductDialog(
+/// Adds [product] straight to the order's lines — no dialog in between.
+///
+/// Quantity, unit price and taxes are then edited in place on the line's card
+/// (see `productShowing`), the way the billing app's invoice form works.
+Future<void> addProductToOrder(
   BuildContext context,
   ProductModel product, {
   int? specificVariantId,
-}) {
-  showDialog(
-    context: context,
-    barrierDismissible: false,
-    builder: (dialogContext) {
-      return ProductEditContent(
-        product: product,
-        parentContext: context,
-        specificVariantId: specificVariantId,
-      );
-    },
-  );
+}) async {
+  final provider = Provider.of<CreateRentalProvider>(context, listen: false);
+  try {
+    // The card's tax picker needs the list; skipped once it is loaded.
+    if (provider.taxesList.isEmpty) await provider.fetchTaxes(context);
+
+    final variantId =
+        specificVariantId ??
+        await provider.fetchSingleVariantId(templateId: product.id);
+
+    if (!context.mounted) return;
+    final lineId = await provider.createOrderLine(
+      context: context,
+      productId: variantId,
+      showGlobalLoader: false,
+      productName: product.name,
+    );
+
+    if (lineId == null && context.mounted) {
+      CustomSnackbar.showError(context, 'Failed to add product');
+    }
+  } catch (e) {
+    if (context.mounted) {
+      CustomSnackbar.showError(context, 'Failed to add product');
+    }
+  }
 }
 
 // --- BOTTOM SHEET LIST ---
@@ -438,38 +628,15 @@ openProduct(BuildContext context) {
                   ],
                 ),
                 SizedBox(height: height * 0.02),
-                TextFormField(
+                // The design system's search box, so the picker matches the
+                // search in every dropdown panel and filter sheet.
+                MoboPanelSearchBox(
                   controller: searchController,
+                  hintText: 'Search rented products...',
                   onChanged: (val) => Provider.of<CreateRentalProvider>(
                     context,
                     listen: false,
                   ).fetchProducts(context, val),
-                  decoration: InputDecoration(
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide(
-                        color: Theme.of(context).primaryColor,
-                        width: 2,
-                      ),
-                    ),
-                    hintText: "Search rented products...",
-                    hintStyle: TextStyle(
-                      color: isDark ? Colors.grey[400] : Colors.black38,
-                    ),
-                    prefixIcon: Icon(
-                      Icons.search,
-                      color: isDark ? Colors.grey[300] : Colors.black45,
-                    ),
-                    filled: true,
-                    fillColor: isDark ? Colors.grey[800] : Colors.grey[100],
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(15),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                  style: TextStyle(
-                    color: isDark ? Colors.white : Colors.black87,
-                  ),
                 ),
                 SizedBox(height: height * 0.02),
                 Consumer<CreateRentalProvider>(
@@ -577,7 +744,7 @@ openProduct(BuildContext context) {
                             FocusScope.of(context).unfocus();
 
                             // 2. Open Standard Dialog
-                            openProductDialog(context, item);
+                            addProductToOrder(context, item);
                           }
                         },
                       );
@@ -591,643 +758,4 @@ openProduct(BuildContext context) {
       ),
     ),
   );
-}
-
-// --- THE EDIT CONTENT WIDGET (HANDLES LOGIC) ---
-
-/// A widget that manages the content for editing a product in a rental order.
-class ProductEditContent extends StatefulWidget {
-  final ProductModel product;
-  final BuildContext parentContext;
-  final int? specificVariantId;
-
-  const ProductEditContent({
-    super.key,
-    required this.product,
-    required this.parentContext,
-    this.specificVariantId,
-  });
-
-  @override
-  State<ProductEditContent> createState() => _ProductEditContentState();
-}
-
-class _ProductEditContentState extends State<ProductEditContent> {
-  bool isLoading = true;
-  bool isPriceCalculating = false;
-  String? errorMessage;
-  int? lineId;
-  Timer? _debounce;
-
-  List<int> _localSelectedTaxIds = [];
-
-  late TextEditingController qtyController;
-  late TextEditingController priceController;
-  late TextEditingController taxTextController;
-
-  final SuggestionsController<TaxModel> taxSuggestionsController =
-      SuggestionsController<TaxModel>();
-
-  @override
-  void initState() {
-    super.initState();
-    qtyController = TextEditingController(text: widget.product.qty.toString());
-    priceController = TextEditingController(
-      text: widget.product.displayPrice.toString(),
-    );
-    taxTextController = TextEditingController();
-
-    qtyController.addListener(_onQtyChanged);
-    priceController.addListener(_onPriceChanged);
-
-    _initData();
-  }
-
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    qtyController.dispose();
-    priceController.dispose();
-    taxTextController.dispose();
-    taxSuggestionsController.close();
-    super.dispose();
-  }
-
-  void _onQtyChanged() {
-    if (_debounce?.isActive ?? false) _debounce!.cancel();
-    _debounce = Timer(const Duration(milliseconds: 100), () {
-      _handleQtyUpdate();
-    });
-  }
-
-  void _onPriceChanged() {
-    if (_debounce?.isActive ?? false) _debounce!.cancel();
-    _debounce = Timer(const Duration(milliseconds: 100), () {
-      _handlePriceUpdate();
-    });
-  }
-
-  Future<void> _handleQtyUpdate() async {
-    if (lineId == null) return;
-    final newQty = int.tryParse(qtyController.text);
-    if (newQty == null) return;
-
-    final provider = Provider.of<CreateRentalProvider>(context, listen: false);
-
-    final line = provider.selectedProducts
-        .where((p) => p.id == lineId)
-        .cast<ProductLine?>()
-        .firstOrNull;
-
-    if (line != null && line.quantity == newQty) return;
-
-    setState(() {
-      isPriceCalculating = true;
-    });
-
-    try {
-      provider.editingOrderLineId = lineId;
-      await provider.updateLineQty(newQty);
-    } finally {
-      if (mounted) {
-        setState(() {
-          isPriceCalculating = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _handlePriceUpdate() async {
-    if (lineId == null) return;
-    final newPrice = double.tryParse(priceController.text);
-    if (newPrice == null) return;
-
-    final provider = Provider.of<CreateRentalProvider>(context, listen: false);
-
-    final line = provider.selectedProducts
-        .where((p) => p.id == lineId)
-        .cast<ProductLine?>()
-        .firstOrNull;
-
-    if (line != null && line.price == newPrice) return;
-
-    setState(() {
-      isPriceCalculating = true;
-    });
-
-    try {
-      provider.editingOrderLineId = lineId;
-      await provider.updateLinePrice(newPrice, _localSelectedTaxIds);
-    } finally {
-      if (mounted) {
-        setState(() {
-          isPriceCalculating = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _initData() async {
-    try {
-      final provider = Provider.of<CreateRentalProvider>(
-        context,
-        listen: false,
-      );
-
-      int variantId;
-      if (widget.specificVariantId != null) {
-        variantId = widget.specificVariantId!;
-      } else {
-        variantId = await provider.fetchSingleVariantId(
-          templateId: widget.product.id,
-        );
-      }
-
-      final createdLineId = await provider.createOrderLine(
-        context: context,
-        productId: variantId,
-        showGlobalLoader: false,
-      );
-
-      if (createdLineId == null) {
-        if (mounted) {
-          setState(() {
-            isLoading = false;
-            errorMessage = "Failed to add product";
-          });
-        }
-        return;
-      }
-
-      provider.editingOrderLineId = createdLineId;
-
-      final createdLine = provider.selectedProducts
-          .where((e) => e.id == createdLineId)
-          .cast<ProductLine?>()
-          .firstOrNull;
-
-      if (mounted) {
-        setState(() {
-          lineId = createdLineId;
-          if (createdLine != null) {
-            qtyController.text = createdLine.quantity.toString();
-            priceController.text = createdLine.price.toString();
-
-            _localSelectedTaxIds = createdLine.taxes.map((t) => t.id).toList();
-            _updateTaxText(provider.taxesList);
-          }
-          isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          isLoading = false;
-          errorMessage = e.toString();
-        });
-      }
-    }
-  }
-
-  void _updateTaxText(List<TaxModel> allTaxes) {
-    final selectedNames = allTaxes
-        .where((tax) => _localSelectedTaxIds.contains(tax.id))
-        .map((tax) => tax.name)
-        .join(", ");
-    taxTextController.text = selectedNames;
-  }
-
-  Future<void> _toggleTax(TaxModel tax) async {
-    final provider = Provider.of<CreateRentalProvider>(context, listen: false);
-
-    setState(() {
-      if (_localSelectedTaxIds.contains(tax.id)) {
-        _localSelectedTaxIds.remove(tax.id);
-      } else {
-        _localSelectedTaxIds.add(tax.id);
-      }
-      _updateTaxText(provider.taxesList);
-      isPriceCalculating = true;
-    });
-
-    try {
-      if (lineId != null) {
-        provider.editingOrderLineId = lineId;
-        await provider.updateLineTaxes(_localSelectedTaxIds);
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          isPriceCalculating = false;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final height = MediaQuery.of(context).size.height;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onTap: () {
-        FocusScope.of(context).unfocus();
-        taxSuggestionsController.close();
-      },
-      child: Center(
-        child: Material(
-          color: Colors.transparent,
-          child: Container(
-            width: width * 0.85,
-            padding: const EdgeInsets.all(30),
-            decoration: BoxDecoration(
-              color: isDark ? Colors.grey[900] : Colors.white,
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: [
-                BoxShadow(
-                  color: isDark ? Colors.black54 : Colors.black12,
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: isLoading
-                ? _buildLoading(context, isDark)
-                : errorMessage != null
-                ? _buildError(context, isDark)
-                : _buildForm(context, isDark, height),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLoading(BuildContext context, bool isDark) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        LoadingAnimationWidget.fourRotatingDots(
-          color: Theme.of(context).primaryColor,
-          size: 40,
-        ),
-        const SizedBox(height: 20),
-        Text(
-          "Calculating Prices...",
-          style: TextStyle(
-            color: isDark ? Colors.white70 : Colors.black54,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildError(BuildContext context, bool isDark) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.error_outline, color: Colors.red, size: 40),
-        const SizedBox(height: 10),
-        Text(
-          errorMessage ?? "Error",
-          style: TextStyle(color: isDark ? Colors.white : Colors.black),
-        ),
-        const SizedBox(height: 10),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text("Close"),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildForm(BuildContext context, bool isDark, double height) {
-    return Consumer<CreateRentalProvider>(
-      builder: (context, provider, _) {
-        final line =
-            provider.selectedProducts
-                .where((p) => p.id == lineId)
-                .cast<ProductLine?>()
-                .firstOrNull ??
-            ProductLine(
-              id: 0,
-              productId: 0,
-              name: widget.product.name,
-              price: 0,
-              quantity: 0,
-              taxes: [],
-              subtotal: 0,
-              tax: 0,
-              lineTotal: 0,
-            );
-
-        final productName = line.id != 0 ? line.name : widget.product.name;
-        final noBorderDecoration = const InputDecoration(
-          border: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          errorBorder: InputBorder.none,
-          disabledBorder: InputBorder.none,
-          contentPadding: EdgeInsets.symmetric(vertical: 12),
-          isDense: true,
-        );
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // --- HEADER ---
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(5),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
-                    color: Theme.of(context).primaryColor.withAlpha(100),
-                  ),
-                  child: const HugeIcon(
-                    icon: HugeIcons.strokeRoundedPackageAdd,
-                    size: 30,
-                  ),
-                ),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    productName,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: isDark ? Colors.white : Colors.black,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w300,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: height * 0.02),
-
-            // --- LABELS ---
-            Row(
-              children: [
-                Expanded(
-                  child: CustomText(
-                    text: "Quantity",
-                    size: 14,
-                    textcolor: isDark ? Colors.white70 : Colors.black54,
-                  ),
-                ),
-                Expanded(
-                  child: CustomText(
-                    text: "Unit Price",
-                    size: 14,
-                    textcolor: isDark ? Colors.white70 : Colors.black54,
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: height * 0.03),
-
-            // --- INPUTS ---
-            Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.grey[800]
-                          : const Color(0xfff5f5f5),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: TextField(
-                      controller: qtyController,
-                      keyboardType: TextInputType.number,
-                      style: TextStyle(
-                        color: isDark ? Colors.white : Colors.black,
-                      ),
-                      decoration: noBorderDecoration,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? Colors.grey[800]
-                          : const Color(0xfff5f5f5),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: TextField(
-                      controller: priceController,
-                      keyboardType: TextInputType.number,
-                      style: TextStyle(
-                        color: isDark ? Colors.white : Colors.black,
-                      ),
-                      decoration: noBorderDecoration,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: height * 0.03),
-
-            TypeAheadField<TaxModel>(
-              suggestionsController: taxSuggestionsController,
-              suggestionsCallback: (_) => provider.taxesList,
-              hideOnSelect: false,
-              onSelected: (TaxModel tax) => _toggleTax(tax),
-              builder: (context, controller, node) {
-                if (controller.text != taxTextController.text) {
-                  controller.text = taxTextController.text;
-                }
-                return TextField(
-                  controller: taxTextController,
-                  focusNode: node,
-                  readOnly: true,
-                  style: TextStyle(color: isDark ? Colors.white : Colors.black),
-                  decoration: InputDecoration(
-                    hintText: "Select Taxes",
-                    filled: true,
-                    fillColor: isDark ? Colors.grey[800] : Colors.white,
-                    border: const OutlineInputBorder(),
-                    suffixIcon: const Icon(Icons.arrow_drop_down),
-                  ),
-                  onTap: () => taxSuggestionsController.open(),
-                );
-              },
-              itemBuilder: (context, tax) {
-                final isSelected = _localSelectedTaxIds.contains(tax.id);
-                return CheckboxListTile(
-                  value: isSelected,
-                  title: Text(tax.name),
-                  controlAffinity: ListTileControlAffinity.leading,
-                  onChanged: (_) => _toggleTax(tax),
-                );
-              },
-            ),
-            SizedBox(height: height * 0.03),
-
-            // --- TOTAL (SHOWS CALCULATING...) ---
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-              decoration: BoxDecoration(
-                color: Theme.of(
-                  context,
-                ).primaryColor.withAlpha(isDark ? 50 : 30),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  CustomText(
-                    text: "Total:",
-                    size: 16,
-                    textcolor: isDark ? Colors.white : Colors.black87,
-                  ),
-                  isPriceCalculating
-                      ? Row(
-                          children: [
-                            Text(
-                              "Calculating...",
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: Theme.of(context).primaryColor,
-                                fontStyle: FontStyle.italic,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            SizedBox(
-                              height: 15,
-                              width: 15,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Theme.of(context).primaryColor,
-                              ),
-                            ),
-                          ],
-                        )
-                      : CustomText(
-                          text: "\$${line.lineTotal.toStringAsFixed(2)}",
-                          size: 18,
-                          textcolor: Theme.of(context).primaryColor,
-                          fontweight: FontWeight.w600,
-                        ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // --- ACTION BUTTONS ---
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                GestureDetector(
-                  onTap: () async {
-                    if (lineId != null) {
-                      loadingDialog(
-                        context,
-                        'Removing Product',
-                        'Please wait...',
-                        LoadingAnimationWidget.fourRotatingDots(
-                          color: Theme.of(context).primaryColor,
-                          size: 30,
-                        ),
-                      );
-
-                      try {
-                        provider.editingOrderLineId = lineId;
-                        await provider.cancelEditingLine();
-                      } finally {
-                        if (context.mounted) {
-                          hideLoadingDialog(context);
-                          Navigator.pop(context);
-                        }
-                      }
-                    } else {
-                      Navigator.pop(context);
-                    }
-                  },
-                  child: Text(
-                    "Cancel",
-                    style: TextStyle(
-                      fontSize: 16,
-                      color: isDark ? Colors.white70 : Colors.black54,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                GestureDetector(
-                  // Disable if currently calculating
-                  onTap: isPriceCalculating
-                      ? null
-                      : () async {
-                          loadingDialog(
-                            context,
-                            'Adding to Quote',
-                            'Updating line details...',
-                            LoadingAnimationWidget.fourRotatingDots(
-                              color: Theme.of(context).primaryColor,
-                              size: 30,
-                            ),
-                          );
-
-                          try {
-                            // Ensure the final values in the box are sent if user typed quickly
-                            final newQty =
-                                int.tryParse(qtyController.text) ??
-                                line.quantity;
-                            final newPrice =
-                                double.tryParse(priceController.text) ??
-                                line.price;
-
-                            provider.editingOrderLineId = line.id;
-
-                            if (newQty != line.quantity) {
-                              await provider.updateLineQty(newQty);
-                            }
-
-                            await provider.updateLinePrice(
-                              newPrice,
-                              _localSelectedTaxIds,
-                            );
-                          } finally {
-                            if (context.mounted) {
-                              hideLoadingDialog(context);
-                              Navigator.pop(context);
-                              Navigator.pop(widget.parentContext);
-                            }
-                          }
-                        },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 26,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isPriceCalculating
-                          ? Colors.grey
-                          : Theme.of(context).primaryColor,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Text(
-                      "Add to Quote",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        );
-      },
-    );
-  }
 }

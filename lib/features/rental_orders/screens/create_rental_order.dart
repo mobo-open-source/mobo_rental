@@ -13,13 +13,19 @@ import 'package:mobo_rental/Core/Widgets/common/icons.dart';
 import 'package:mobo_rental/features/rental_orders/providers/rental_order_provider.dart';
 import 'package:mobo_rental/features/rental_orders/widgets/create_rental_order_widgets.dart';
 import 'package:mobo_rental/features/rental_orders/widgets/rental_order_widget.dart';
-import 'package:mobo_rental/Core/Widgets/common/textfrom.dart';
 import 'package:mobo_rental/features/rental_orders/providers/create_rental_provider.dart';
 import 'package:mobo_rental/Core/utils/dashbord_clear_helper.dart';
 import 'package:mobo_rental/Core/utils/data_loss_warning.dart';
+import 'package:mobo_rental/shared/design/mobo_tokens.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:shimmer/shimmer.dart';
+import 'package:mobo_rental/shared/refresh/mobo_refresh.dart';
+import 'package:mobo_rental/shared/widgets/pickers/mobo_date_picker.dart';
+import 'package:mobo_rental/shared/widgets/mobo/mobo_select_field.dart';
+import 'package:mobo_rental/shared/widgets/mobo/mobo_bottom_action_bar.dart';
+import 'package:mobo_rental/shared/widgets/mobo/mobo_button.dart';
+import 'package:mobo_rental/shared/widgets/mobo/mobo_submit_button.dart';
 
 class CreateRentalOrder extends StatefulWidget {
   const CreateRentalOrder({super.key});
@@ -30,6 +36,9 @@ class CreateRentalOrder extends StatefulWidget {
 
 class _CreateRentalOrderState extends State<CreateRentalOrder>
     with DataLossWarningMixin {
+  /// True from the tap on Create/Update Rental until the form is replaced.
+  bool _isSubmitting = false;
+
   @override
   void initState() {
     super.initState();
@@ -47,25 +56,42 @@ class _CreateRentalOrderState extends State<CreateRentalOrder>
             if (didPop) return;
 
             final shouldPop = await handleWillPop();
-            if (shouldPop && mounted) {
-              Navigator.of(context).pop();
-            }
+            if (!shouldPop || !mounted) return;
+
+            // Leaving without confirming must not leave the draft behind.
+            await createRentalProvider.discardDraftOrderIfAbandoned();
+            if (!mounted) return;
+
+            Navigator.of(context).pop();
           },
           child: Scaffold(
             appBar: CustomAppBar(
-              title: createRentalProvider.isEditMode
+              // isEditingExistingOrder, not isEditMode: the latter is true as
+              // soon as a draft exists, so adding a product to a brand new
+              // order used to rename this screen "Edit S00123".
+              title: createRentalProvider.isEditingExistingOrder
                   ? 'Edit ${createRentalProvider.editingOrderName}'
                   : 'Create Rental Order',
             ),
             body: SingleChildScrollView(
-              padding: EdgeInsets.all(16),
+              // Bottom is 8, not 16: the pinned action bar adds its own 12 above the
+              // button, so the last card sits 20 above it — the same gap as
+              // between two cards.
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: createRentalProvider.editRentalLoading
                   ? SingleChildScrollView(
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Shimmer.fromColors(
-                          baseColor: Colors.grey[300]!,
-                          highlightColor: Colors.grey[100]!,
+                          // The events app's shimmer colours: dark greys in dark
+                          // mode instead of the light ones.
+                          baseColor: isDark
+                              ? Colors.grey.shade800
+                              : Colors.grey.shade300,
+                          highlightColor: isDark
+                              ? Colors.grey.shade700
+                              : Colors.grey.shade100,
+                          period: const Duration(milliseconds: 1200),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -89,220 +115,82 @@ class _CreateRentalOrderState extends State<CreateRentalOrder>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                "Customer",
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: isDark
-                                      ? Colors.white.withAlpha(200)
-                                      : Colors.black54,
-                                ),
-                              ),
+                              fieldLabel(context, 'Customer', isRequired: true),
                               SizedBox(height: 8),
 
-                              createRentalProvider.customerIsSelected
-                                  ? Visibility(
-                                      visible:
-                                          createRentalProvider
-                                              .customerIsSelected ==
-                                          true,
-                                      child: CustomerCardWidget(
-                                        isTrailing: true,
-                                        context: context,
-                                        trailingIcon: HugeIcon(
-                                          icon: HugeIcons
-                                              .strokeRoundedCancelCircleHalfDot,
-                                        ),
-                                        trailingFunction: () {
-                                          createRentalProvider.removeCustomer();
-                                        },
-                                      ),
-                                    )
-                                  : TypeAheadField<Customer>(
-                                      hideOnEmpty: false,
-                                      hideOnLoading: false,
-
-                                      suggestionsCallback: (pattern) async {
-                                        await createRentalProvider
-                                            .searchCustomers(context, pattern);
-
-                                        return createRentalProvider
-                                            .customerList;
-                                      },
-
-                                      decorationBuilder: (context, child) {
-                                        return Material(
-                                          elevation: 4,
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                          color: isDark
-                                              ? Colors.grey[850]
-                                              : Colors.white,
-                                          child: Container(
-                                            constraints: BoxConstraints(
-                                              maxHeight: 250,
-                                            ),
-                                            child: child,
-                                          ),
-                                        );
-                                      },
-
-                                      builder: (context, controller, focusNode) {
-                                        return TextFormField(
-                                          controller: controller,
-                                          focusNode: focusNode,
-                                          onTapOutside: (event) {
-                                            focusNode.unfocus();
-                                            createRentalProvider
-                                                .closeCustomerDropdown();
-                                          },
-                                          decoration: InputDecoration(
-                                            hintText:
-                                                "Type to search customer...",
-                                            hintStyle: TextStyle(
-                                              color: isDark
-                                                  ? Colors.grey[500]
-                                                  : Colors.black38,
-                                              fontStyle: FontStyle.italic,
-                                            ),
-                                            prefixIcon: Transform.scale(
-                                              scale: 0.5,
-
-                                              child: HugeIcon(
-                                                color: isDark
-                                                    ? Colors.grey[300]
-                                                    : Colors.black,
-
-                                                icon: HugeIcons
-                                                    .strokeRoundedUser03,
-                                                size: 10,
-                                              ),
-                                            ),
-                                            suffixIcon: IconButton(
-                                              icon: Icon(
-                                                createRentalProvider
-                                                            .showCustomerDropdown ==
-                                                        false
-                                                    ? Icons.arrow_drop_down
-                                                    : Icons.arrow_drop_up,
-                                                color: isDark
-                                                    ? Colors.grey[400]
-                                                    : Colors.black45,
-                                              ),
-                                              onPressed: () {
-                                                if (createRentalProvider
-                                                        .showCustomerDropdown ==
-                                                    true) {
-                                                  createRentalProvider
-                                                      .closeCustomerDropdown();
-                                                  focusNode.unfocus();
-                                                } else {
-                                                  createRentalProvider
-                                                      .openCustomerDropdown();
-                                                  focusNode.requestFocus();
-                                                }
-                                              },
-                                            ),
-                                            focusedBorder: OutlineInputBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(16),
-                                              borderSide: BorderSide(
-                                                color: Theme.of(
-                                                  context,
-                                                ).primaryColor,
-                                              ),
-                                            ),
-                                            filled: true,
-                                            fillColor: isDark
-                                                ? Colors.grey[900]
-                                                : const Color(0xfff5f5f5),
-                                            border: OutlineInputBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(16),
-                                              borderSide: BorderSide.none,
-                                            ),
-                                            contentPadding:
-                                                EdgeInsets.symmetric(
-                                                  horizontal: 14,
-                                                  vertical: 18,
-                                                ),
-                                          ),
-                                        );
-                                      },
-
-                                      itemBuilder: (context, Customer item) {
-                                        return ListTile(
-                                          minVerticalPadding: 10,
-                                          title: Text(
-                                            item.name,
-                                            style: TextStyle(
-                                              color: isDark
-                                                  ? Colors.white
-                                                  : Colors.black,
-
-                                              fontSize: 16,
-                                              fontWeight: FontWeight.w500,
-                                            ),
-                                          ),
-                                          subtitle: Text(
-                                            item.email ?? 'No email available',
-                                            style: TextStyle(
-                                              color: isDark
-                                                  ? Colors.grey[400]
-                                                  : Colors.black54,
-                                            ),
-                                          ),
-                                        );
-                                      },
-
-                                      onSelected: (Customer item) {
-                                        createRentalProvider.setCustomer(item);
-                                      },
-
-                                      loadingBuilder: (context) => SizedBox(
-                                        height: 80,
-                                        child: Center(
-                                          child: CircularProgressIndicator(
-                                            padding: EdgeInsets.all(8),
-                                          ),
-                                        ),
-                                      ),
-
-                                      emptyBuilder: (context) => Padding(
-                                        padding: const EdgeInsets.all(16.0),
-                                        child: Text(
-                                          "No results found",
-                                          style: TextStyle(
-                                            color: isDark
-                                                ? Colors.grey[400]
-                                                : Colors.black,
-                                          ),
-                                        ),
+                              MoboSelectField<int>(
+                                options: [
+                                  for (final customer
+                                      in createRentalProvider.customerList)
+                                    MoboOption(
+                                      value: customer.id,
+                                      label: customer.name,
+                                      subtitle:
+                                          customer.email?.trim().isNotEmpty ==
+                                              true
+                                          ? customer.email
+                                          : null,
+                                      leading: customerAvatar(
+                                        context,
+                                        imageBytes: customer.imageBytes,
+                                        name: customer.name,
+                                        size: 34,
                                       ),
                                     ),
-
-                              SizedBox(height: 10),
+                                ],
+                                value:
+                                    createRentalProvider.selectedCustomer?.id,
+                                valueLabel:
+                                    createRentalProvider.selectedCustomer?.name,
+                                // No clear (×) here: the tile below has
+                                // its own × to remove the customer.
+                                allowClear: false,
+                                hintText: 'Search customers...',
+                                prefixIcon: Icons.person_outline,
+                                emptyText: 'No customers found',
+                                // Shows a spinner instead of "no
+                                // customers" while the fetch is in
+                                // flight.
+                                isLoading:
+                                    createRentalProvider.isCustomerloading,
+                                // Keyed on id: the list is rebuilt from
+                                // scratch on every keystroke, so an
+                                // object-keyed value would not match it.
+                                onSearchChanged: (pattern) =>
+                                    createRentalProvider.searchCustomers(
+                                      context,
+                                      pattern,
+                                    ),
+                                onChanged: (id) {
+                                  if (id == null) return;
+                                  final customer = createRentalProvider
+                                      .customerList
+                                      .firstWhere((c) => c.id == id);
+                                  createRentalProvider.setCustomer(customer);
+                                },
+                              ),
+                              if (createRentalProvider.customerIsSelected) ...[
+                                const SizedBox(height: 16),
+                                CustomerCardWidget(
+                                  isTrailing: true,
+                                  context: context,
+                                  trailingFunction: () {
+                                    createRentalProvider.removeCustomer();
+                                  },
+                                ),
+                              ],
                             ],
                           ),
                           isDark: isDark,
                         ),
-                        SizedBox(height: 20),
+                        SizedBox(height: 12),
                         mainCard(
                           isDark: isDark,
                           title: "Rental Details",
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                "Expiration Date",
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: isDark
-                                      ? Colors.white.withAlpha(200)
-                                      : Colors.black54,
-                                ),
-                              ),
+                              fieldLabel(context, 'Expiration Date'),
                               SizedBox(height: 8),
                               dateField(
                                 DateFormat(
@@ -313,15 +201,7 @@ class _CreateRentalOrderState extends State<CreateRentalOrder>
                               ),
                               SizedBox(height: 16),
 
-                              Text(
-                                "Quotation Date",
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: isDark
-                                      ? Colors.white.withAlpha(200)
-                                      : Colors.black54,
-                                ),
-                              ),
+                              fieldLabel(context, 'Quotation Date'),
                               SizedBox(height: 8),
                               dateField(
                                 DateFormat(
@@ -332,176 +212,57 @@ class _CreateRentalOrderState extends State<CreateRentalOrder>
                               ),
                               SizedBox(height: 16),
 
-                              Text(
-                                "Payment Terms",
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: isDark
-                                      ? Colors.white.withAlpha(200)
-                                      : Colors.black54,
-                                ),
-                              ),
+                              fieldLabel(context, 'Payment Terms'),
                               SizedBox(height: 8),
 
-                              TypeAheadField<PaymentTerm>(
-                                controller:
-                                    createRentalProvider.paymentTermController,
-                                hideOnEmpty: false,
-                                debounceDuration: Duration(milliseconds: 500),
-                                suggestionsCallback: (pattern) async {
-                                  await createRentalProvider.fetchPaymentTerms(
-                                    context,
-                                    pattern,
-                                  );
-                                  return createRentalProvider.paymentTermsList;
-                                },
-                                decorationBuilder: (context, child) {
-                                  return Material(
-                                    elevation: 4,
-                                    borderRadius: BorderRadius.circular(8),
-                                    color: Colors.white,
-                                    child: Container(
-                                      constraints: BoxConstraints(
-                                        maxHeight: 250,
-                                      ),
-                                      child: child,
+                              MoboSelectField<int>(
+                                options: [
+                                  for (final term
+                                      in createRentalProvider.paymentTermsList)
+                                    MoboOption(
+                                      value: term.id,
+                                      label: term.name,
                                     ),
-                                  );
-                                },
-                                builder: (context, controller, focusNode) {
-                                  return TextFormField(
-                                    controller: controller,
-                                    focusNode: focusNode,
-                                    onTapOutside: (event) {
-                                      focusNode.unfocus();
-                                      createRentalProvider
-                                          .closePaymentDropdown();
-                                    },
-                                    decoration: InputDecoration(
-                                      hintText: 'Select Payment Term',
-                                      hintStyle: TextStyle(
-                                        color: isDark
-                                            ? Colors.grey[500]
-                                            : Colors.black38,
-                                      ),
-                                      prefixIcon: Transform.scale(
-                                        scale: 0.5,
-                                        child: HugeIcon(
-                                          icon: HugeIcons
-                                              .strokeRoundedCreditCardPos,
-                                          color: isDark
-                                              ? Color(0xfff5f5f5)
-                                              : Colors.black45,
-                                        ),
-                                      ),
-
-                                      suffixIcon: IconButton(
-                                        icon: Icon(
-                                          createRentalProvider
-                                                      .showPaymentDropdown ==
-                                                  true
-                                              ? Icons.arrow_drop_up
-                                              : Icons.arrow_drop_down,
-                                          color: isDark
-                                              ? Colors.grey[400]
-                                              : Colors.black45,
-                                        ),
-                                        onPressed: () {
-                                          if (createRentalProvider
-                                              .showPaymentDropdown) {
-                                            createRentalProvider
-                                                .closePaymentDropdown();
-                                            focusNode.unfocus();
-                                          } else {
-                                            createRentalProvider
-                                                .openPaymentDropdown();
-                                            focusNode.requestFocus();
-                                          }
-                                        },
-                                      ),
-                                      focusedBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(16),
-                                        borderSide: BorderSide(
-                                          color: Theme.of(context).primaryColor,
-                                        ),
-                                      ),
-                                      filled: true,
-                                      fillColor: isDark
-                                          ? Colors.grey[900]
-                                          : const Color(0xfff5f5f5),
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(16),
-                                        borderSide: BorderSide.none,
-                                      ),
-                                      contentPadding: EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 18,
-                                      ),
-                                    ),
-                                  );
-                                },
-                                itemBuilder: (context, PaymentTerm item) {
-                                  return ListTile(
-                                    minVerticalPadding: 10,
-                                    title: Text(
-                                      item.name,
-                                      style: TextStyle(
-                                        color: isDark
-                                            ? Colors.white
-                                            : Colors.black,
-                                      ),
-                                    ),
-                                  );
-                                },
-                                onSelected: (PaymentTerm item) {
-                                  createRentalProvider
-                                          .paymentTermController
-                                          .text =
-                                      item.name;
-                                  createRentalProvider.setPaymentTerm(item);
-                                },
-                                loadingBuilder: (context) => SizedBox(
-                                  height: 80,
-                                  child: Center(
-                                    child: CircularProgressIndicator(),
-                                  ),
-                                ),
-                                emptyBuilder: (context) {
-                                  return Padding(
-                                    padding: EdgeInsetsGeometry.all(16),
-                                    child: Text(
-                                      'No Payment Term Available',
-                                      style: TextStyle(
-                                        color: isDark
-                                            ? Colors.grey[400]
-                                            : Colors.black54,
-                                      ),
-                                    ),
-                                  );
+                                ],
+                                value: createRentalProvider
+                                    .selectedPaymentTerm
+                                    ?.id,
+                                // The order's own term is not in a search's
+                                // results, so the field is told what to call it.
+                                valueLabel: createRentalProvider
+                                    .selectedPaymentTerm
+                                    ?.name,
+                                hintText: 'Select Payment Term',
+                                prefixIcon: Icons.credit_card_outlined,
+                                emptyText: 'No Payment Term Available',
+                                isLoading:
+                                    createRentalProvider.paymentTermLoading,
+                                // Keyed on id, not the model: each fetch builds
+                                // fresh PaymentTerm objects, and PaymentTerm has
+                                // no `==`, so an object-keyed value would stop
+                                // matching the list the moment it reloaded.
+                                onSearchChanged: (query) => createRentalProvider
+                                    .fetchPaymentTerms(context, query),
+                                onChanged: (id) {
+                                  if (id == null) {
+                                    createRentalProvider.clearPaymentTerm();
+                                    return;
+                                  }
+                                  final term = createRentalProvider
+                                      .paymentTermsList
+                                      .firstWhere((t) => t.id == id);
+                                  createRentalProvider.setPaymentTerm(term);
                                 },
                               ),
-                              SizedBox(height: 10),
-                              SizedBox(height: 10),
+                              SizedBox(height: 16),
 
-                              Text(
-                                "Rental period",
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: isDark
-                                      ? Colors.white.withAlpha(200)
-                                      : Colors.black54,
-                                ),
+                              fieldLabel(
+                                context,
+                                'Rental period',
+                                isRequired: true,
                               ),
                               SizedBox(height: 8),
-                              Text(
-                                "From:",
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: isDark
-                                      ? Colors.white.withAlpha(200)
-                                      : Colors.black54,
-                                ),
-                              ),
+                              fieldLabel(context, 'From:'),
                               SizedBox(height: 8),
                               dateField(
                                 DateFormat(
@@ -510,16 +271,8 @@ class _CreateRentalOrderState extends State<CreateRentalOrder>
                                 () => chooseFromDateTime(context),
                                 isDark,
                               ),
-                              SizedBox(height: 8),
-                              Text(
-                                "To:",
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: isDark
-                                      ? Colors.white.withAlpha(200)
-                                      : Colors.black54,
-                                ),
-                              ),
+                              SizedBox(height: 16),
+                              fieldLabel(context, 'To:'),
                               SizedBox(height: 8),
                               dateField(
                                 DateFormat(
@@ -529,7 +282,7 @@ class _CreateRentalOrderState extends State<CreateRentalOrder>
                                 isDark,
                               ),
 
-                              SizedBox(height: 8),
+                              SizedBox(height: 16),
                               Text(
                                 "Duration:",
                                 style: TextStyle(
@@ -568,53 +321,110 @@ class _CreateRentalOrderState extends State<CreateRentalOrder>
                             ],
                           ),
                         ),
-                        SizedBox(height: 20),
+                        SizedBox(height: 12),
                         mainCard(
                           isDark: isDark,
                           title: "Products",
                           child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              GestureDetector(
-                                onTap: () {
-                                  createRentalProvider.fetchProducts(
-                                    context,
-                                    '',
-                                  );
-                                  openProduct(context);
-                                  createRentalProvider.fetchTaxes(context);
-                                },
-                                child: Container(
-                                  padding: EdgeInsets.symmetric(vertical: 16),
-                                  decoration: BoxDecoration(
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                child: Text(
+                                  'Search Product to Add',
+                                  style: TextStyle(
+                                    fontSize: 14,
                                     color: isDark
-                                        ? Colors.grey[700]
-                                        : const Color.fromARGB(
-                                            255,
-                                            245,
-                                            245,
-                                            245,
-                                          ),
-                                    borderRadius: BorderRadius.circular(16),
+                                        ? Colors.white.withAlpha(200)
+                                        : Colors.black54,
                                   ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      HugeIcon(
-                                        icon: HugeIcons
-                                            .strokeRoundedSquareLockAdd01,
-                                        color: isDark ? Colors.white70 : null,
+                                ),
+                              ),
+                              SizedBox(height: 8),
+                              // Picked inline rather than through a button and
+                              // a full-screen sheet: the list is right here,
+                              // and the search is the field itself.
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                child: MoboSelectField<int>(
+                                  options: [
+                                    for (final product
+                                        in createRentalProvider.prductsList)
+                                      MoboOption(
+                                        value: product.id,
+                                        label: product.name,
+                                        subtitle: product.sku.isEmpty
+                                            ? 'Price: ${product.displayPrice}'
+                                            : 'SKU: ${product.sku}  ·  '
+                                                  'Price: ${product.displayPrice}',
+                                        leading: productThumbnail(
+                                          context,
+                                          imageBytes: product.imageBytes,
+                                        ),
+                                        trailing:
+                                            createRentalProvider.hasStockModule
+                                            ? Text(
+                                                'Stock: '
+                                                '${product.qty.toStringAsFixed(0)}',
+                                                style: MoboType.meta(
+                                                  product.qty > 0
+                                                      ? MoboStatusColors.green
+                                                      : context.mobo.error,
+                                                ),
+                                              )
+                                            : null,
                                       ),
-                                      SizedBox(width: 8),
-                                      CustomText(
-                                        fontweight: FontWeight.w800,
-                                        text: "Add Product",
-                                        size: 16,
-                                        textcolor: isDark
-                                            ? Colors.white70
-                                            : Colors.black87,
+                                  ],
+                                  // Nothing stays selected: picking adds a line
+                                  // and the field goes back to being a search.
+                                  value: null,
+                                  hintText: 'Search products...',
+                                  prefixHugeIcon:
+                                      HugeIcons.strokeRoundedBlockchain01,
+                                  emptyText: 'No rentable products found',
+                                  isLoading:
+                                      createRentalProvider.productLoading,
+                                  onSearchChanged: (query) =>
+                                      createRentalProvider.fetchProducts(
+                                        context,
+                                        query,
                                       ),
-                                    ],
-                                  ),
+                                  onChanged: (id) {
+                                    if (id == null) return;
+                                    if (createRentalProvider.selectedCustomer ==
+                                        null) {
+                                      CustomSnackbar.showWarning(
+                                        context,
+                                        "Please select  Customer",
+                                      );
+                                      return;
+                                    }
+
+                                    final product = createRentalProvider
+                                        .prductsList
+                                        .firstWhere((p) => p.id == id);
+
+                                    createRentalProvider.fetchTaxes(context);
+                                    FocusScope.of(context).unfocus();
+
+                                    // Variants still need their own picker —
+                                    // adding a template with several variants
+                                    // would not say which one was meant.
+                                    if (product.variantCount > 1) {
+                                      createRentalProvider
+                                          .fetchVariantsAndOpenDialog(
+                                            context,
+                                            templateId: product.id,
+                                            templateName: product.name,
+                                          );
+                                    } else {
+                                      addProductToOrder(context, product);
+                                    }
+                                  },
                                 ),
                               ),
                               SizedBox(height: 20),
@@ -634,7 +444,7 @@ class _CreateRentalOrderState extends State<CreateRentalOrder>
                                                 245,
                                                 245,
                                               ),
-                                        borderRadius: BorderRadius.circular(16),
+                                        borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Column(
                                         children: [
@@ -658,7 +468,13 @@ class _CreateRentalOrderState extends State<CreateRentalOrder>
                                           ),
                                           SizedBox(height: 6),
                                           Text(
-                                            'Tap "Add Product" to get started',
+                                            // Names the control that is
+                                            // actually on screen: the "Add
+                                            // Product" button this used to
+                                            // point at was replaced by the
+                                            // search field above.
+                                            'Search above to add your first '
+                                            'product',
                                             style: TextStyle(
                                               fontSize: 14,
                                               color: isDark
@@ -672,120 +488,101 @@ class _CreateRentalOrderState extends State<CreateRentalOrder>
                             ],
                           ),
                         ),
-                        SizedBox(height: 20),
-                        ElevatedButton(
-                          onPressed: () async {
-                            if (createRentalProvider.selectedCustomer != null &&
-                                createRentalProvider
-                                    .selectedProducts
-                                    .isNotEmpty) {
-                              bool success;
-
-                              if (createRentalProvider.isEditMode) {
-                                success = await createRentalProvider
-                                    .updateRentalOrder(context);
-                              } else {
-                                success = await createRentalProvider
-                                    .createRentalOrder(context);
-                              }
-
-                              if (success && context.mounted) {
-                                context.refreshDashboard();
-                               
-                                Navigator.of(context).pushReplacement(
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        const HomeScreen(initialIndex: 1),
-                                  ),
-                                );
-
-                                CustomSnackbar.showSuccess(
-                                  context,
-                                  createRentalProvider.isEditMode
-                                      ? 'Rental Order updated successfully'
-                                      : 'Rental Order created successfully',
-                                );
-                              }
-                            } else {
-                              CustomSnackbar.showError(
-                                context,
-                                'Some required fields are missing or invalid',
-                              );
-                            }
-                          },
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            backgroundColor:
-                                createRentalProvider.selectedCustomer == null ||
-                                    createRentalProvider
-                                        .selectedProducts
-                                        .isEmpty
-                                ? (isDark
-                                      ? Colors.grey[700]!
-                                      : Colors.grey[400]!)
-                                : Theme.of(context).primaryColor,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            elevation: 0,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                HugeIcon(
-                                  icon: HugeIcons.strokeRoundedFileAdd,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.secondary,
-                                ),
-                                const SizedBox(width: 8),
-                                if (createRentalProvider.isCreatingRental ||
-                                    createRentalProvider.isUpdatingRental)
-                                  Row(
-                                    children: [
-                                      Text(
-                                        createRentalProvider.isUpdatingRental
-                                            ? 'Updating Rental Order'
-                                            : 'Creating Rental Order',
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          color: Theme.of(
-                                            context,
-                                          ).colorScheme.secondary,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 5),
-                                      LoadingAnimationWidget.staggeredDotsWave(
-                                        color: Colors.white,
-                                        size: 20,
-                                      ),
-                                    ],
-                                  )
-                                else
-                                  CustomText(
-                                    text: createRentalProvider.isEditMode
-                                        ? 'Update Rental'
-                                        : 'Create Rental',
-                                    size: 16,
-                                    textcolor: Theme.of(
-                                      context,
-                                    ).colorScheme.secondary,
-                                    fontweight: FontWeight.w600,
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        SizedBox(height: 20),
                       ],
                     ),
             ),
+            // Pinned, not the last item of the form: with three cards above it
+            // the button used to be a full scroll away. Absent while the order
+            // being edited is still loading — there is nothing to submit yet.
+            bottomNavigationBar: createRentalProvider.editRentalLoading
+                ? null
+                : MoboBottomActionBar(
+                    child: MoboSubmitButton(
+                      label: createRentalProvider.isEditingExistingOrder
+                          ? 'Update Rental'
+                          : 'Create Rental',
+                      loadingLabel:
+                          createRentalProvider.isEditingExistingOrder
+                          ? 'Updating Rental Order'
+                          : 'Creating Rental Order',
+                      isLoading:
+                          _isSubmitting ||
+                          createRentalProvider.isCreatingRental ||
+                          createRentalProvider.isUpdatingRental,
+                      // Dead until there is a customer and a product — the
+                      // two things the form marks as required — rather than
+                      // live and answering with an error.
+                      onPressed: createRentalProvider.canSubmitOrder
+                          ? () => _submit(context, createRentalProvider)
+                          : null,
+                    ),
+                  ),
           ),
         );
       },
     );
+  }
+
+  /// Creates the order, or updates it when an existing one is being edited.
+  Future<void> _submit(
+    BuildContext context,
+    CreateRentalProvider createRentalProvider,
+  ) async {
+    if (createRentalProvider.canSubmitOrder) {
+      bool success;
+
+      // The button itself shows the progress (animated dots) from the tap
+      // until the screen is replaced or the save fails. Held here, not read off
+      // the provider, because the provider's flag drops as soon as the save
+      // returns — before the orders list has been refreshed — and the button
+      // would flash back to idle. It also blocks a second tap.
+      setState(() => _isSubmitting = true);
+      try {
+        // A new order must be confirmed, not "updated".
+        // Keying this off isEditMode meant that once a
+        // draft existed — which happens on the first
+        // product — this took the update path, which
+        // writes state 'draft'. New orders were never
+        // being confirmed at all.
+        if (createRentalProvider.isEditingExistingOrder) {
+          success = await createRentalProvider.updateRentalOrder(context);
+        } else {
+          success = await createRentalProvider.createRentalOrder(context);
+        }
+
+        if (success && context.mounted) {
+          // Awaited, not fired and forgotten: this
+          // pushes straight onto the orders list,
+          // which would otherwise arrive showing the
+          // list as it was before this order existed.
+          // Still on the loading button: the order is saved, but the
+          // form is not yet gone.
+          await MoboRefresh.after(context, MoboEntity.rentalOrder);
+        }
+      } finally {
+        if (mounted) setState(() => _isSubmitting = false);
+      }
+
+      if (success && context.mounted) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const HomeScreen(initialIndex: 1)),
+        );
+
+        CustomSnackbar.showSuccess(
+          context,
+          createRentalProvider.isEditingExistingOrder
+              ? 'Rental Order updated successfully'
+              // Says what actually happened: it is a
+              // quotation until someone confirms it.
+              : 'Quotation created successfully',
+        );
+      }
+    } else {
+      CustomSnackbar.showError(
+        context,
+        'Some required fields are missing or invalid',
+      );
+    }
   }
 
   Widget _buildShimmerCard({required double height}) {
@@ -802,32 +599,9 @@ class _CreateRentalOrderState extends State<CreateRentalOrder>
   Future<void> chooseExpirationDate(BuildContext context) async {
     final provider = Provider.of<CreateRentalProvider>(context, listen: false);
 
-    final DateTime? pickedDate = await showDatePicker(
-      context: context,
+    final DateTime? pickedDate = await showMoboDatePicker(
+      context,
       initialDate: provider.expirationDate,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.light(
-              primary: Theme.of(context).primaryColor,
-              onPrimary: Colors.white,
-              surface: Colors.white,
-              onSurface: Colors.black87,
-            ),
-            datePickerTheme: DatePickerThemeData(
-              dividerColor: Colors.transparent,
-              headerBackgroundColor: Theme.of(context).primaryColor,
-              headerForegroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(28),
-              ),
-            ),
-          ),
-          child: child!,
-        );
-      },
     );
 
     if (pickedDate != null) {
@@ -838,32 +612,9 @@ class _CreateRentalOrderState extends State<CreateRentalOrder>
   Future<void> chooseQuotationDate(BuildContext context) async {
     final provider = Provider.of<CreateRentalProvider>(context, listen: false);
 
-    final DateTime? pickedDate = await showDatePicker(
-      context: context,
+    final DateTime? pickedDate = await showMoboDatePicker(
+      context,
       initialDate: provider.quotationDate,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.light(
-              primary: Theme.of(context).primaryColor,
-              onPrimary: Colors.white,
-              surface: Colors.white,
-              onSurface: Colors.black87,
-            ),
-            datePickerTheme: DatePickerThemeData(
-              dividerColor: Colors.transparent,
-              headerBackgroundColor: Theme.of(context).primaryColor,
-              headerForegroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(28),
-              ),
-            ),
-          ),
-          child: child!,
-        );
-      },
     );
 
     if (pickedDate != null) {
@@ -874,55 +625,15 @@ class _CreateRentalOrderState extends State<CreateRentalOrder>
   Future<void> chooseFromDateTime(BuildContext context) async {
     final provider = Provider.of<CreateRentalProvider>(context, listen: false);
 
-    final DateTime? pickedDate = await showDatePicker(
-      context: context,
+    final DateTime? pickedDate = await showMoboDatePicker(
+      context,
       initialDate: provider.fromDate,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.light(
-              primary: Theme.of(context).primaryColor,
-              onPrimary: Colors.white,
-              surface: Colors.white,
-              onSurface: Colors.black87,
-            ),
-            datePickerTheme: DatePickerThemeData(
-              dividerColor: Colors.transparent,
-              headerBackgroundColor: Theme.of(context).primaryColor,
-              headerForegroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(28),
-              ),
-            ),
-          ),
-          child: child!,
-        );
-      },
     );
 
     if (pickedDate != null) {
-      final TimeOfDay? pickedTime = await showTimePicker(
-        context: context,
+      final TimeOfDay? pickedTime = await showMoboTimePicker(
+        context,
         initialTime: TimeOfDay.fromDateTime(provider.fromDate),
-        builder: (context, child) {
-          return Theme(
-            data: Theme.of(context).copyWith(
-              colorScheme: ColorScheme.light(
-                primary: Theme.of(context).primaryColor,
-                onPrimary: Colors.white,
-                onSurface: Colors.black,
-              ),
-              textButtonTheme: TextButtonThemeData(
-                style: TextButton.styleFrom(
-                  foregroundColor: Theme.of(context).primaryColor,
-                ),
-              ),
-            ),
-            child: child!,
-          );
-        },
       );
 
       if (pickedTime != null) {
@@ -941,55 +652,15 @@ class _CreateRentalOrderState extends State<CreateRentalOrder>
   Future<void> chooseToDateTime(BuildContext context) async {
     final provider = Provider.of<CreateRentalProvider>(context, listen: false);
 
-    final DateTime? pickedDate = await showDatePicker(
-      context: context,
+    final DateTime? pickedDate = await showMoboDatePicker(
+      context,
       initialDate: provider.toDate,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.light(
-              primary: Theme.of(context).primaryColor,
-              onPrimary: Colors.white,
-              surface: Colors.white,
-              onSurface: Colors.black87,
-            ),
-            datePickerTheme: DatePickerThemeData(
-              dividerColor: Colors.transparent,
-              headerBackgroundColor: Theme.of(context).primaryColor,
-              headerForegroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(28),
-              ),
-            ),
-          ),
-          child: child!,
-        );
-      },
     );
 
     if (pickedDate != null) {
-      final TimeOfDay? pickedTime = await showTimePicker(
-        context: context,
+      final TimeOfDay? pickedTime = await showMoboTimePicker(
+        context,
         initialTime: TimeOfDay.fromDateTime(provider.toDate),
-        builder: (context, child) {
-          return Theme(
-            data: Theme.of(context).copyWith(
-              colorScheme: ColorScheme.light(
-                primary: Theme.of(context).primaryColor,
-                onPrimary: Colors.white,
-                onSurface: Colors.black,
-              ),
-              textButtonTheme: TextButtonThemeData(
-                style: TextButton.styleFrom(
-                  foregroundColor: Theme.of(context).primaryColor,
-                ),
-              ),
-            ),
-            child: child!,
-          );
-        },
       );
 
       if (pickedTime != null) {

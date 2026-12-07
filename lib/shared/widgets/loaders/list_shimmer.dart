@@ -1,15 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
 
-enum ShimmerType {
-  standard,
-  simple,
-  product,
-  search,
-  settings,
-  profile,
-  form,
-}
+enum ShimmerType { standard, simple, product, search, settings, profile, form }
 
 class ListShimmer {
   /// Build standard list item shimmer (for customers, contacts, etc.)

@@ -31,11 +31,9 @@ class CustomerListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12, right: 12, left: 12),
       child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
         decoration: BoxDecoration(
           color: isDark ? Colors.grey[850] : Colors.white,
           borderRadius: BorderRadius.circular(12),
@@ -52,105 +50,116 @@ class CustomerListTile extends StatelessWidget {
             ),
           ],
         ),
-        child: Padding(
-          padding: const EdgeInsets.only(
-            left: 16,
-            right: 12,
-            top: 12,
-            bottom: 12,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 4),
-              Row(
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            splashFactory: NoSplash.splashFactory,
+            highlightColor: Colors.transparent,
+            hoverColor: Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.only(
+                left: 16,
+                right: 12,
+                top: 12,
+                bottom: 12,
+              ),
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildAvatar(),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          customer['name']?.toString() ?? 'Unknown',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: isDark
-                                ? Colors.white
-                                : AppTheme.primaryColor,
-                            letterSpacing: -0.1,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: Text(
-                            _hasValidPhone()
-                                ? customer['phone']?.toString() ?? ''
-                                : 'No phone number',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: _hasValidPhone()
-                                  ? (isDark
-                                        ? Colors.grey[100]
-                                        : const Color(0xff6D717F))
-                                  : (isDark
-                                        ? Colors.grey[400]
-                                        : Colors.grey[400]),
-                              fontWeight: FontWeight.w400,
-                              letterSpacing: 0,
-                              fontStyle: _hasValidPhone()
-                                  ? FontStyle.normal
-                                  : FontStyle.italic,
-                            ),
-                          ),
-                        ),
-
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: Text(
-                            _hasValidAddress()
-                                ? _getFormattedAddress()
-                                : 'No address available',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: _hasValidAddress()
-                                  ? (isDark
-                                        ? Colors.grey[100]
-                                        : const Color(0xff6D717F))
-                                  : (isDark
-                                        ? Colors.grey[400]
-                                        : Colors.grey[400]),
-                              fontWeight: FontWeight.w400,
-                              letterSpacing: 0,
-                              fontStyle: _hasValidAddress()
-                                  ? FontStyle.normal
-                                  : FontStyle.italic,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  const SizedBox(height: 4),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _buildContactBadge(),
-                      if (popupMenu != null) ...[
-                        popupMenu!,
-                      ] else ...[
-                        _buildActionMenu(),
-                      ],
+                      _buildAvatar(),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              customer['name']?.toString() ?? 'Unknown',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: isDark
+                                    ? Colors.white
+                                    : AppTheme.primaryColor,
+                                letterSpacing: -0.1,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                _hasValidPhone()
+                                    ? customer['phone']?.toString() ?? ''
+                                    : 'No phone number',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: _hasValidPhone()
+                                      ? (isDark
+                                            ? Colors.grey[100]
+                                            : const Color(0xff6D717F))
+                                      : (isDark
+                                            ? Colors.grey[400]
+                                            : Colors.grey[400]),
+                                  fontWeight: FontWeight.w400,
+                                  letterSpacing: 0,
+                                  fontStyle: _hasValidPhone()
+                                      ? FontStyle.normal
+                                      : FontStyle.italic,
+                                ),
+                              ),
+                            ),
+
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                _hasValidAddress()
+                                    ? _getFormattedAddress()
+                                    : 'No address available',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: _hasValidAddress()
+                                      ? (isDark
+                                            ? Colors.grey[100]
+                                            : const Color(0xff6D717F))
+                                      : (isDark
+                                            ? Colors.grey[400]
+                                            : Colors.grey[400]),
+                                  fontWeight: FontWeight.w400,
+                                  letterSpacing: 0,
+                                  fontStyle: _hasValidAddress()
+                                      ? FontStyle.normal
+                                      : FontStyle.italic,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          _buildContactBadge(),
+                          if (popupMenu != null) ...[
+                            popupMenu!,
+                          ] else ...[
+                            _buildActionMenu(),
+                          ],
+                        ],
+                      ),
                     ],
                   ),
+                  const SizedBox(height: 4),
                 ],
               ),
-              const SizedBox(height: 4),
-            ],
+            ),
           ),
         ),
       ),

@@ -1,17 +1,18 @@
-
 import 'package:flutter/material.dart';
 import 'package:mobo_rental/features/dashboard/models/recently_cancelled.dart';
 import 'package:mobo_rental/features/dashboard/models/recently_created.dart';
 import 'package:mobo_rental/features/dashboard/models/recently_returned_product.dart';
 import 'package:mobo_rental/features/dashboard/models/todya_dropoff_moder.dart';
 import 'package:mobo_rental/features/dashboard/models/top_customer_model.dart';
+import 'package:mobo_rental/Core/odoo/odoo_calls.dart';
+import 'package:mobo_rental/Core/odoo/odoo_compat.dart';
 import 'package:mobo_rental/Core/services/odoo_session_manager.dart';
 import 'package:mobo_rental/features/rental_orders/models/rental_order_item.dart';
 import 'package:mobo_rental/features/dashboard/models/todays_pickup_model.dart';
 
 /// A provider that manages the data for the application dashboard.
-/// 
-/// Handles fetching statistics, upcoming pickups, drop-offs, 
+///
+/// Handles fetching statistics, upcoming pickups, drop-offs,
 /// top customers, and recently created/cancelled rental orders.
 class DashboardProvider extends ChangeNotifier {
   List<RentalOrderItem> rentalOrders = [];
@@ -88,12 +89,32 @@ class DashboardProvider extends ChangeNotifier {
   bool todaysPickupCountLoading = false;
   bool todyasDropOffCountLoading = false;
 
+  /// Odoo stores datetimes in UTC and compares them as naive strings, so a
+  /// local wall-clock boundary has to be converted before it is sent. Odoo's
+  /// 'today'/'+1d' shorthand is a search-view-arch construct, not something
+  /// search_count/search_read resolve for a domain sent over RPC, so "today"
+  /// has to be computed locally instead.
+  static String _odooDateTime(DateTime value) {
+    final utc = value.toUtc();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${utc.year}-${two(utc.month)}-${two(utc.day)} '
+        '${two(utc.hour)}:${two(utc.minute)}:${two(utc.second)}';
+  }
+
+  static (String, String) _todayBounds() {
+    final now = DateTime.now();
+    final startOfDay = DateTime(now.year, now.month, now.day);
+    final startOfNextDay = startOfDay.add(const Duration(days: 1));
+    return (_odooDateTime(startOfDay), _odooDateTime(startOfNextDay));
+  }
+
   /// Fetches the count of rental orders scheduled for pickup today.
   Future<void> fetchTodaysPickupCount() async {
     if (!OdooSessionManager.hasSession) return;
     todaysPickupCountLoading = true;
     notifyListeners();
     try {
+      final (startOfDay, startOfNextDay) = _todayBounds();
       final count = await OdooSessionManager.callKwWithCompany({
         'model': 'sale.order',
         'method': 'search_count',
@@ -102,7 +123,9 @@ class DashboardProvider extends ChangeNotifier {
             '&',
             ['is_rental_order', '=', true],
             '&',
-            ['next_action_date', '>=', 'today'],
+            '&',
+            ['next_action_date', '>=', startOfDay],
+            ['next_action_date', '<', startOfNextDay],
             ['rental_status', '=', 'pickup'],
           ],
         ],
@@ -136,6 +159,7 @@ class DashboardProvider extends ChangeNotifier {
       await fetchTodaysPickupCount();
 
       final int offset = _pickupCurrentPage * _pageSize;
+      final (startOfDay, startOfNextDay) = _todayBounds();
 
       final response = await OdooSessionManager.callKwWithCompany({
         'model': 'sale.order',
@@ -154,7 +178,9 @@ class DashboardProvider extends ChangeNotifier {
             '&',
             ['is_rental_order', '=', true],
             '&',
-            ['next_action_date', '>=', 'today'],
+            '&',
+            ['next_action_date', '>=', startOfDay],
+            ['next_action_date', '<', startOfNextDay],
             ['rental_status', '=', 'pickup'],
           ],
           'limit': _pageSize,
@@ -182,6 +208,7 @@ class DashboardProvider extends ChangeNotifier {
     todyasDropOffCountLoading = true;
     notifyListeners();
     try {
+      final (startOfDay, startOfNextDay) = _todayBounds();
       final count = await OdooSessionManager.callKwWithCompany({
         'model': 'sale.order',
         'method': 'search_count',
@@ -191,8 +218,8 @@ class DashboardProvider extends ChangeNotifier {
             ['is_rental_order', '=', true],
             '&',
             '&',
-            ['next_action_date', '>=', 'today'],
-            ['next_action_date', '<', 'today +1d'],
+            ['next_action_date', '>=', startOfDay],
+            ['next_action_date', '<', startOfNextDay],
             ['rental_status', '=', 'return'],
           ],
         ],
@@ -241,6 +268,7 @@ class DashboardProvider extends ChangeNotifier {
       await fetchTodaysDropOffCount();
 
       final int offset = _dropOffCurrentPage * _pageSize;
+      final (startOfDay, startOfNextDay) = _todayBounds();
 
       final response = await OdooSessionManager.callKwWithCompany({
         'model': 'sale.order',
@@ -260,8 +288,8 @@ class DashboardProvider extends ChangeNotifier {
             ['is_rental_order', '=', true],
             '&',
             '&',
-            ['next_action_date', '>=', 'today'],
-            ['next_action_date', '<', 'today +1d'],
+            ['next_action_date', '>=', startOfDay],
+            ['next_action_date', '<', startOfNextDay],
             ['rental_status', '=', 'return'],
           ],
           'limit': _pageSize,
@@ -358,12 +386,15 @@ class DashboardProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      // The same notion of "rentable" the Products screen lists by, so the
+      // count here always agrees with the list it leads to.
+      final compat = await OdooCompat.current();
       final count = await OdooSessionManager.callKwWithCompany({
         'model': 'product.template',
         'method': 'search_count',
         'args': [
           [
-            ['rent_ok', '=', true],
+            ...compat.rentableProductDomain,
             ['active', '=', true],
           ],
         ],
@@ -440,14 +471,8 @@ class DashboardProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // 1. Get Client and Version
-      final client = await OdooSessionManager.getClient();
-      int majorVersion = 0;
-
-      if (client != null && client.sessionId != null) {
-        final String serverVersionString = client.sessionId!.serverVersion;
-        majorVersion = int.tryParse(serverVersionString.split('.').first) ?? 0;
-      }
+      // 1. Version
+      final int majorVersion = (await OdooCompat.current()).major;
 
       final now = DateTime.now().toIso8601String();
 
@@ -505,6 +530,7 @@ class DashboardProvider extends ChangeNotifier {
 
   bool topCustomersLoading = false;
   List<TopCustomerItem> topRentalCustomers = [];
+
   /// Fetches the top customers based on rental frequency.
   Future<void> fetchTopRentalCustomers({int limit = 5}) async {
     if (!OdooSessionManager.hasSession) return;
@@ -512,45 +538,33 @@ class DashboardProvider extends ChangeNotifier {
     topRentalCustomers.clear();
     notifyListeners();
 
-
     try {
-
-      final rentalGroups = await OdooSessionManager.callKwWithCompany({
-        'model': 'sale.order.line',
-        'method': 'read_group',
-        'args': [],
-        'kwargs': {
-          'domain': [
-            ['is_rental', '=', true],
-            [
-              'order_id.state',
-              'in',
-              ['sale', 'done'],
-            ],
-            ['order_partner_id', '!=', false],
+      // Odoo 20 replaced the `read_group` call this used to make; the helper
+      // makes whichever call the server has.
+      final rentalGroups = await OdooCalls.readGroups(
+        model: 'sale.order.line',
+        domain: [
+          ['is_rental', '=', true],
+          [
+            'order_id.state',
+            'in',
+            ['sale', 'done'],
           ],
-          'fields': ['order_partner_id'],
-          'groupby': ['order_partner_id'],
-          'orderby': 'order_partner_id_count desc',
-          'limit': limit,
-        },
-      });
-
+          ['order_partner_id', '!=', false],
+        ],
+        groupBy: 'order_partner_id',
+        largestFirst: true,
+        limit: limit,
+      );
 
       final Map<int, int> rentalCountByPartner = {};
 
-      if (rentalGroups is List) {
-        for (final group in rentalGroups) {
-          final partnerData = group['order_partner_id'];
-          final count = group['order_partner_id_count'];
-
-          if (partnerData is List && partnerData.length == 2 && count is int) {
-            rentalCountByPartner[partnerData[0] as int] = count;
-          }
+      for (final group in rentalGroups) {
+        final partnerData = group.value;
+        if (partnerData is List && partnerData.length == 2) {
+          rentalCountByPartner[partnerData[0] as int] = group.count;
         }
-      } else {
       }
-
 
       if (rentalCountByPartner.isEmpty) {
         topRentalCustomers = [];
@@ -567,7 +581,6 @@ class DashboardProvider extends ChangeNotifier {
           'fields': ['id', 'complete_name', 'image_128'],
         },
       });
-
 
       final List<TopCustomerItem> result = [];
 
@@ -594,7 +607,6 @@ class DashboardProvider extends ChangeNotifier {
 
       result.sort((a, b) => b.rentalCount.compareTo(a.rentalCount));
       topRentalCustomers = result;
-
     } catch (e, stackTrace) {
       // Log both the error and the stack trace
       topRentalCustomers = [];
@@ -686,7 +698,6 @@ class DashboardProvider extends ChangeNotifier {
           .map<ReturnedProductItem>((e) => ReturnedProductItem.fromJson(e))
           .toList();
     } catch (e) {
-
       recentlyReturnedProducts = [];
     } finally {
       fetchingRecentlyReturned = false;
@@ -764,7 +775,13 @@ class DashboardProvider extends ChangeNotifier {
 
     errorMessage = '';
 
-    isRentalOrderLoading = false;
+    // True — its own declared default above — not false. The rest of these
+    // flags default to false even before any data has ever loaded, so
+    // resetting them to false here just matches that; this one alone
+    // defaults to true, and forcing it false would show that panel's empty
+    // state for the one frame between this reset and the refetch
+    // `_isInitialized = false` triggers, before flipping back.
+    isRentalOrderLoading = true;
     isProductLoading = false;
     isfetchTodaysPickLoading = false;
     isfetchTodaysDropLoading = false;
@@ -777,6 +794,12 @@ class DashboardProvider extends ChangeNotifier {
 
     notifyListeners();
   }
+
+  /// Refreshes every panel on the dashboard.
+  ///
+  /// The dashboard summarises orders, products and customers, so anything
+  /// created or edited anywhere in the app can change what it shows.
+  Future<void> refreshAll() => dashboardCompanySwitch();
 
   /// Refreshes all dashboard data, typically called after a company switch.
   Future<void> dashboardCompanySwitch() async {

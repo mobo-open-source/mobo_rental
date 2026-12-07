@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hugeicons/hugeicons.dart';
 import 'package:provider/provider.dart';
 import 'package:mobo_rental/features/rental_orders/screens/rental_orders_screen.dart';
 import 'package:mobo_rental/features/rental_orders/providers/rental_order_provider.dart';
@@ -12,8 +13,23 @@ import 'package:mobo_rental/features/rental_orders/models/fetched_order_line_mod
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:intl/intl.dart';
+import 'package:mobo_rental/shared/search/mobo_search_catalog.dart';
 
 class MockRentalOrderProvider extends ChangeNotifier implements RentalOrderProvider {
+  // Group By — the list header reads these on every build.
+  @override bool isGrouped = false;
+  @override String? selectedGroupBy;
+  @override String? get selectedGroupByLabel => null;
+  @override List<RentalOrderGroup> groups = [];
+  @override Map<String, List<RentalOrderItem>> groupRecords = {};
+  @override Set<String> loadingGroups = {};
+  @override Map<String, String> groupErrors = {};
+  @override Future<void> setGroupBy(BuildContext context, String? field) async {}
+  @override Future<void> loadGroupRecords(RentalOrderGroup group) async {}
+  @override void setFilters(Set<String> filterIds, {DateTime? from, DateTime? to}) {}
+  @override List<MoboSearchFilter> get availableFilters => const [];
+  @override List<MoboGroupByOption> get availableGroupBys => const [];
+
   @override bool isRentalOrderScreenLoading = false;
   @override List<RentalOrderItem> rentalOrderScreenList = [];
   @override String? error;
@@ -166,7 +182,7 @@ void main() {
     ));
     await tester.pump();
 
-    expect(find.text('No Order Available'), findsOneWidget);
+    expect(find.text('No Rental Orders Found'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
   });
 
@@ -391,7 +407,11 @@ void main() {
     ));
     await tester.pump();
 
-    await tester.tap(find.byIcon(Icons.chevron_right));
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is HugeIcon && w.icon == HugeIcons.strokeRoundedArrowRight01,
+      ),
+    );
     await tester.pump();
 
     expect(nextPageCalled, isTrue);

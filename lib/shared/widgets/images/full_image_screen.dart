@@ -88,8 +88,7 @@ class _FullImageScreenState extends State<FullImageScreen> {
         leading: IconButton(
           onPressed: () => Navigator.pop(context),
           icon: HugeIcon(
-            icon:
-            HugeIcons.strokeRoundedArrowLeft01,
+            icon: HugeIcons.strokeRoundedArrowLeft01,
             color: isDark ? Colors.white : Colors.black,
           ),
         ),
@@ -130,4 +129,3 @@ class _FullImageScreenState extends State<FullImageScreen> {
     );
   }
 }
-  

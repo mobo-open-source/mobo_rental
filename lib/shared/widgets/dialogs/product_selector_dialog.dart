@@ -36,7 +36,9 @@ class _ProductSelectorDialogState extends State<ProductSelectorDialog> {
       final code = p['default_code']?.toString().toLowerCase() ?? '';
       final barcode = p['barcode']?.toString().toLowerCase() ?? '';
       final query = _searchQuery.toLowerCase();
-      return name.contains(query) || code.contains(query) || barcode.contains(query);
+      return name.contains(query) ||
+          code.contains(query) ||
+          barcode.contains(query);
     }).toList();
 
     return Dialog(
@@ -51,7 +53,11 @@ class _ProductSelectorDialogState extends State<ProductSelectorDialog> {
             // Header
             Row(
               children: [
-                HugeIcon(icon:HugeIcons.strokeRoundedPackage, color: theme.primaryColor, size: 24),
+                HugeIcon(
+                  icon: HugeIcons.strokeRoundedPackage,
+                  color: theme.primaryColor,
+                  size: 24,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -78,7 +84,7 @@ class _ProductSelectorDialogState extends State<ProductSelectorDialog> {
               onTapOutside: (val) => FocusScope.of(context).unfocus(),
               decoration: InputDecoration(
                 hintText: 'Search by name, code, or barcode...',
-                prefixIcon:   HugeIcon(
+                prefixIcon: HugeIcon(
                   icon: HugeIcons.strokeRoundedSearch01,
                   color: isDark ? Colors.grey[400] : Colors.grey[600],
                   size: 20,
@@ -106,7 +112,10 @@ class _ProductSelectorDialogState extends State<ProductSelectorDialog> {
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide(color: theme.primaryColor),
                 ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
                 isDense: true,
               ),
               onChanged: (value) => setState(() => _searchQuery = value),
@@ -138,9 +147,8 @@ class _ProductSelectorDialogState extends State<ProductSelectorDialog> {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                         HugeIcon(
-                            icon:
-                            widget.products.isEmpty
+                          HugeIcon(
+                            icon: widget.products.isEmpty
                                 ? HugeIcons.strokeRoundedPackageOpen
                                 : HugeIcons.strokeRoundedSearch01,
                             size: 64,
@@ -152,7 +160,9 @@ class _ProductSelectorDialogState extends State<ProductSelectorDialog> {
                                 ? 'No products available'
                                 : 'No products match your search',
                             style: TextStyle(
-                              color: isDark ? Colors.grey[400] : Colors.grey[600],
+                              color: isDark
+                                  ? Colors.grey[400]
+                                  : Colors.grey[600],
                               fontSize: 16,
                               fontWeight: FontWeight.w500,
                             ),
@@ -164,12 +174,14 @@ class _ProductSelectorDialogState extends State<ProductSelectorDialog> {
                       itemCount: filteredProducts.length,
                       itemBuilder: (ctx, index) {
                         final product = filteredProducts[index];
-                        final productName = product['name']?.toString() ?? 'Unknown';
+                        final productName =
+                            product['name']?.toString() ?? 'Unknown';
                         final defaultCode = product['default_code']?.toString();
                         final barcode = product['barcode']?.toString();
                         final qtyAvailable = product['qty_available'] ?? 0;
                         final uomName = product['uom_id'] is List
-                            ? (product['uom_id'] as List)[1]?.toString() ?? 'Unit'
+                            ? (product['uom_id'] as List)[1]?.toString() ??
+                                  'Unit'
                             : 'Unit';
 
                         return Container(
@@ -178,7 +190,9 @@ class _ProductSelectorDialogState extends State<ProductSelectorDialog> {
                             color: isDark ? Colors.grey[850] : Colors.grey[50],
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: isDark ? Colors.grey[800]! : Colors.grey[200]!,
+                              color: isDark
+                                  ? Colors.grey[800]!
+                                  : Colors.grey[200]!,
                             ),
                           ),
                           child: InkWell(
@@ -197,56 +211,74 @@ class _ProductSelectorDialogState extends State<ProductSelectorDialog> {
                                           style: TextStyle(
                                             fontSize: 15,
                                             fontWeight: FontWeight.w600,
-                                            color: isDark ? Colors.white : Colors.black87,
+                                            color: isDark
+                                                ? Colors.white
+                                                : Colors.black87,
                                           ),
                                         ),
                                       ),
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 4,
+                                        ),
                                         decoration: BoxDecoration(
                                           color: qtyAvailable > 0
                                               ? Colors.green.withOpacity(0.1)
                                               : Colors.orange.withOpacity(0.1),
-                                          borderRadius: BorderRadius.circular(8),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
                                         ),
                                         child: Text(
                                           '$qtyAvailable $uomName',
                                           style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w600,
-                                            color: qtyAvailable > 0 ? Colors.green : Colors.orange,
+                                            color: qtyAvailable > 0
+                                                ? Colors.green
+                                                : Colors.orange,
                                           ),
                                         ),
                                       ),
                                     ],
                                   ),
-                                  if (defaultCode != null || barcode != null) ...[
+                                  if (defaultCode != null ||
+                                      barcode != null) ...[
                                     const SizedBox(height: 8),
                                     Row(
                                       children: [
                                         if (defaultCode != null) ...[
                                           HugeIcon(
-                                            icon:
-                                            HugeIcons.strokeRoundedTag01,
+                                            icon: HugeIcons.strokeRoundedTag01,
                                             size: 14,
-                                            color: isDark ? Colors.grey[400] : Colors.grey[600],
+                                            color: isDark
+                                                ? Colors.grey[400]
+                                                : Colors.grey[600],
                                           ),
                                           const SizedBox(width: 4),
                                           Text(
                                             defaultCode,
                                             style: TextStyle(
                                               fontSize: 13,
-                                              color: isDark ? Colors.grey[400] : Colors.grey[600],
+                                              color: isDark
+                                                  ? Colors.grey[400]
+                                                  : Colors.grey[600],
                                             ),
                                           ),
                                         ],
-                                        if (defaultCode != null && barcode != null)
+                                        if (defaultCode != null &&
+                                            barcode != null)
                                           Padding(
-                                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                            ),
                                             child: Text(
                                               '•',
                                               style: TextStyle(
-                                                color: isDark ? Colors.grey[600] : Colors.grey[400],
+                                                color: isDark
+                                                    ? Colors.grey[600]
+                                                    : Colors.grey[400],
                                               ),
                                             ),
                                           ),
@@ -254,14 +286,18 @@ class _ProductSelectorDialogState extends State<ProductSelectorDialog> {
                                           Icon(
                                             Icons.qr_code_2,
                                             size: 14,
-                                            color: isDark ? Colors.grey[400] : Colors.grey[600],
+                                            color: isDark
+                                                ? Colors.grey[400]
+                                                : Colors.grey[600],
                                           ),
                                           const SizedBox(width: 4),
                                           Text(
                                             barcode,
                                             style: TextStyle(
                                               fontSize: 13,
-                                              color: isDark ? Colors.grey[400] : Colors.grey[600],
+                                              color: isDark
+                                                  ? Colors.grey[400]
+                                                  : Colors.grey[600],
                                             ),
                                           ),
                                         ],

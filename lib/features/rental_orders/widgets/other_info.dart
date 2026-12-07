@@ -14,13 +14,12 @@ class OtherInfoView extends StatelessWidget {
 
     return SingleChildScrollView(
       child: Container(
-        padding: const EdgeInsets.all(10),
+        padding: EdgeInsets.zero,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.start,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const OtherInfoHeading(title: 'SALES'),
-            _buildInfoCard(context, isDark, [
+            _buildInfoCard(context, isDark, 'Sales', [
               _buildOtherInfoRow(
                 context,
                 isDark,
@@ -56,10 +55,7 @@ class OtherInfoView extends StatelessWidget {
                 isLast: true,
               ),
             ]),
-
-            SizedBox(height: height * 0.01),
-            const OtherInfoHeading(title: 'INVOICING'),
-            _buildInfoCard(context, isDark, [
+            _buildInfoCard(context, isDark, 'Invoicing', [
               _buildOtherInfoRow(
                 context,
                 isDark,
@@ -74,10 +70,7 @@ class OtherInfoView extends StatelessWidget {
                 isLast: true,
               ),
             ]),
-
-            SizedBox(height: height * 0.01),
-            const OtherInfoHeading(title: 'SHIPPING'),
-            _buildInfoCard(context, isDark, [
+            _buildInfoCard(context, isDark, 'Shipping', [
               _buildOtherInfoRow(context, isDark, "Incoterm", order.incoterm),
               _buildOtherInfoRow(context, isDark, "Warehouse", order.warehouse),
               _buildOtherInfoRow(
@@ -88,10 +81,7 @@ class OtherInfoView extends StatelessWidget {
                 isLast: true,
               ),
             ]),
-
-            SizedBox(height: height * 0.01),
-            const OtherInfoHeading(title: 'TRACKING'),
-            _buildInfoCard(context, isDark, [
+            _buildInfoCard(context, isDark, 'Tracking', [
               _buildOtherInfoRow(
                 context,
                 isDark,
@@ -120,22 +110,72 @@ class OtherInfoView extends StatelessWidget {
     );
   }
 
+  /// A section drawn like the Order Lines table: a white box (radius 6, soft
+  /// shadow, 1px outline) with a pale grey header band carrying the section
+  /// name, then the rows split by thin rules.
   Widget _buildInfoCard(
     BuildContext context,
     bool isDark,
+    String title,
     List<Widget> children,
   ) {
+    final headerColor = isDark
+        ? const Color(0xFF3A3A3A)
+        : const Color(0xFFF8F9FA);
+    final headerText = isDark ? Colors.white : Colors.grey[800]!;
+    final lineColor = isDark ? Colors.grey[700]! : Colors.grey[300]!;
+
     return Container(
-      margin: const EdgeInsets.all(10),
+      // The screen already pads this view by 10, so 6 here puts the box at
+      // the 16px the order lines table sits at.
+      margin: const EdgeInsets.all(6),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: isDark ? Colors.grey[850] : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark ? Colors.grey[700]! : Colors.grey.shade200,
+        color: isDark ? const Color(0xFF2D2D2D) : Colors.white,
+        borderRadius: BorderRadius.circular(6),
+        boxShadow: [
+          BoxShadow(
+            color: isDark ? Colors.black26 : Colors.grey.withValues(alpha: 0.1),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      // A full 1px outline on all four sides (the section does not scroll
+      // sideways, so the right edge closes it). The content is clipped to the
+      // outline's inner curve so the square header band cannot poke out over the
+      // rounded corners.
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border.all(color: lineColor, width: 1),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(5),
+          child: Column(
+            children: [
+              Container(
+                width: double.infinity,
+                color: headerColor,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 16,
+                ),
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: headerText,
+                  ),
+                ),
+              ),
+              Divider(height: 1, thickness: 1, color: lineColor),
+              ...children,
+            ],
+          ),
         ),
       ),
-      child: Column(children: children),
     );
   }
 
@@ -157,16 +197,17 @@ class OtherInfoView extends StatelessWidget {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 18),
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 label,
-                style: GoogleFonts.montserrat(
-                  fontSize: 13,
-                  color: isDark ? Colors.grey[300] : Colors.black87,
-                  fontWeight: FontWeight.w400,
+                // The order lines' body text: 15px medium, soft grey.
+                style: TextStyle(
+                  fontSize: 15,
+                  color: isDark ? Colors.grey[300] : Colors.grey[700],
+                  fontWeight: FontWeight.w500,
                 ),
               ),
               const SizedBox(width: 20),
@@ -174,15 +215,15 @@ class OtherInfoView extends StatelessWidget {
                 child: Text(
                   displayValue,
                   textAlign: TextAlign.end,
-                  style: GoogleFonts.montserrat(
-                    fontSize: 13,
+                  style: TextStyle(
+                    fontSize: 15,
                     color: isNotSpecified
                         ? (isDark ? Colors.grey[500] : Colors.grey.shade400)
-                        : (isDark ? Colors.white : Colors.black87),
+                        : (isDark ? Colors.white : Colors.grey[800]),
                     fontStyle: isNotSpecified
                         ? FontStyle.italic
                         : FontStyle.normal,
-                    fontWeight: FontWeight.w400,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -193,7 +234,7 @@ class OtherInfoView extends StatelessWidget {
           Divider(
             height: 1,
             thickness: 1,
-            color: isDark ? Colors.grey[700]! : Colors.grey.shade200,
+            color: isDark ? Colors.grey[700]! : Colors.grey[300]!,
             indent: 0,
             endIndent: 0,
           ),
@@ -215,8 +256,8 @@ class OtherInfoHeading extends StatelessWidget {
       child: Text(
         title,
         style: GoogleFonts.montserrat(
-          letterSpacing: 2,
-          fontSize: 13,
+          letterSpacing: 1.2,
+          fontSize: 14,
           fontWeight: FontWeight.w600,
           color: isDark ? Colors.grey[400] : Colors.grey.shade600,
         ),

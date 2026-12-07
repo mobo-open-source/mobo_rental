@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobo_rental/shared/widgets/mobo/mobo_button.dart';
 import 'package:lottie/lottie.dart';
 
 class EmptyState extends StatelessWidget {
@@ -9,6 +10,7 @@ class EmptyState extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
   final EdgeInsetsGeometry padding;
+  final double lottieSize;
 
   const EmptyState({
     super.key,
@@ -19,6 +21,7 @@ class EmptyState extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.padding = const EdgeInsets.all(24),
+    this.lottieSize = 250,
   });
 
   @override
@@ -30,8 +33,8 @@ class EmptyState extends StatelessWidget {
     if (lottieAsset != null && lottieAsset!.isNotEmpty) {
       illustration = Lottie.asset(
         lottieAsset!,
-        width: 220,
-        height: 220,
+        width: lottieSize,
+        height: lottieSize,
         repeat: true,
         fit: BoxFit.contain,
         errorBuilder: (context, error, stack) {
@@ -77,18 +80,12 @@ class EmptyState extends StatelessWidget {
             ],
             if (actionLabel != null && onAction != null) ...[
               const SizedBox(height: 16),
-              OutlinedButton(
+              // Sized to its label, not the column: an empty state's action
+              // sits centred under the message rather than spanning the page.
+              MoboButton.outlined(
+                label: actionLabel!,
                 onPressed: onAction,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: theme.colorScheme.primary,
-                  side: BorderSide(
-                    color: theme.colorScheme.primary.withOpacity(0.4),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                child: Text(actionLabel!),
+                expand: false,
               ),
             ],
           ],

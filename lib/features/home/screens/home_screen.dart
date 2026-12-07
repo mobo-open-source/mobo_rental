@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_snake_navigationbar/flutter_snake_navigationbar.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:mobo_rental/Core/Widgets/common/snack_bar.dart';
 import 'package:mobo_rental/Core/Widgets/common/text_styles.dart';
@@ -106,58 +105,93 @@ class _HomeScreenState extends State<HomeScreen> {
         elevation: 0,
       ),
       body: widget.isTest ? const SizedBox() : mainScreens[index],
-      bottomNavigationBar: Padding(
-        padding: const EdgeInsets.only(top: 0, left: 5, right: 5),
-        child: SnakeNavigationBar.color(
-          backgroundColor: isDark
-              ? Colors.grey[900]!
-              : Theme.of(context).colorScheme.secondary,
-          unselectedItemColor: isDark ? Colors.grey[400]! : Colors.black,
-          selectedItemColor: isDark
-              ? Theme.of(context).colorScheme.secondary
-              : Theme.of(context).primaryColor,
-          snakeViewColor: Theme.of(context).primaryColor,
-          showSelectedLabels: true,
-
-          currentIndex: bottomNavProvider.index,
-          showUnselectedLabels: true,
-          onTap: (index) => bottomNavProvider.updateMainScreen(index),
-          snakeShape: SnakeShape.indicator,
-          selectedLabelStyle: textStyle.copyWith(
-            color: isDark ? Colors.white : null,
-            fontWeight: FontWeight.w600,
-            fontSize: 11,
+      // The CRM app's bottom bar: a rounded, softly shadowed surface with the
+      // snake indicator, 22px icons, brand colour when selected and grey 500
+      // otherwise, and the theme's own label style.
+      bottomNavigationBar: PhysicalModel(
+        color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        shadowColor: Colors.black12,
+        // Reserves the device's bottom inset (gesture bar) in the same colour,
+        // and keeps the labels clear of rounded corners when none is reported.
+        child: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.only(bottom: 8),
+          child: SnakeNavigationBar.color(
+            elevation: 0,
+            height: 60,
+            backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+            behaviour: SnakeBarBehaviour.pinned,
+            snakeShape: SnakeShape.indicator,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(0),
+            ),
+            snakeViewColor: Theme.of(context).primaryColor,
+            selectedItemColor: Theme.of(context).primaryColor,
+            unselectedItemColor: Colors.grey.shade500,
+            showSelectedLabels: true,
+            showUnselectedLabels: true,
+            currentIndex: bottomNavProvider.index,
+            onTap: (index) => bottomNavProvider.updateMainScreen(index),
+            items: [
+              BottomNavigationBarItem(
+                icon: _navIcon(
+                  HugeIcons.strokeRoundedDashboardSquare02,
+                  0,
+                  bottomNavProvider.index,
+                ),
+                label: 'Dashboard',
+              ),
+              BottomNavigationBarItem(
+                icon: _navIcon(
+                  HugeIcons.strokeRoundedFiles01,
+                  1,
+                  bottomNavProvider.index,
+                ),
+                label: 'Orders',
+              ),
+              BottomNavigationBarItem(
+                icon: _navIcon(
+                  HugeIcons.strokeRoundedPackageOpen,
+                  2,
+                  bottomNavProvider.index,
+                ),
+                label: 'Products',
+              ),
+              BottomNavigationBarItem(
+                icon: _navIcon(
+                  HugeIcons.strokeRoundedContactBook,
+                  3,
+                  bottomNavProvider.index,
+                ),
+                label: 'Customers',
+              ),
+              BottomNavigationBarItem(
+                icon: _navIcon(
+                  HugeIcons.strokeRoundedDateTime,
+                  4,
+                  bottomNavProvider.index,
+                ),
+                label: 'Schedule',
+              ),
+            ],
           ),
-          height: 60,
-          unselectedLabelStyle: GoogleFonts.montserrat(
-            fontSize: 11,
-            color: isDark ? Colors.grey[400] : Colors.black,
-          ),
-          items: [
-            BottomNavigationBarItem(
-              icon: HugeIcon(icon: HugeIcons.strokeRoundedDashboardSquare02),
-              label: 'Dashboard',
-            ),
-            BottomNavigationBarItem(
-              icon: HugeIcon(icon: HugeIcons.strokeRoundedFiles01),
-              label: 'Orders',
-            ),
-            BottomNavigationBarItem(
-              icon: HugeIcon(icon: HugeIcons.strokeRoundedPackageOpen),
-              label: 'Products',
-            ),
-            BottomNavigationBarItem(
-              icon: HugeIcon(icon: HugeIcons.strokeRoundedContactBook),
-              label: 'Customers',
-            ),
-            BottomNavigationBarItem(
-              icon: HugeIcon(icon: HugeIcons.strokeRoundedDateTime),
-              label: 'Schedule',
-            ),
-          ],
         ),
       ),
       // floatingActionButton: buildFab(bottomNavProvider.index),
+    );
+  }
+
+  Widget _navIcon(List<List<dynamic>> icon, int index, int selected) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: HugeIcon(
+        icon: icon,
+        size: 22,
+        color: selected == index
+            ? Theme.of(context).primaryColor
+            : Colors.grey.shade500,
+      ),
     );
   }
 
@@ -174,9 +208,7 @@ class _HomeScreenState extends State<HomeScreen> {
           final companyName =
               provider.selectedCompany?['name']?.toString() ?? 'company';
 
-          await context.read<ProfileProvider>().fetchUserProfile(
-            forceRefresh: true,
-          );
+          await context.read<ProfileProvider>().fetchUserProfile();
 
           await context.read<DashboardProvider>().dashboardCompanySwitch();
           await context.read<RentalOrderProvider>().searchRentalOrders(
@@ -184,9 +216,9 @@ class _HomeScreenState extends State<HomeScreen> {
             searchQuery: null,
           );
           context.read<CustomerProvider>().loadCustomers();
-          context
-              .read<RentalScheduleProvider>()
-              .scheduleScreenCompanySwitch(context);
+          context.read<RentalScheduleProvider>().scheduleScreenCompanySwitch(
+            context,
+          );
           context.read<ProductProvider>().loadProducts();
           CustomSnackbar.showSuccess(context, 'Switched to $companyName');
         },
@@ -246,9 +278,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ).then((_) {
                   // Refresh profile data after returning from profile screen
                   if (mounted) {
-                    context.read<ProfileProvider>().fetchUserProfile(
-                      forceRefresh: true,
-                    );
+                    context.read<ProfileProvider>().fetchUserProfile();
                   }
                 });
               },

@@ -3,12 +3,15 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:mobo_rental/Core/services/database_service.dart';
+import 'package:mobo_rental/Core/utils/database_expiry.dart';
 import 'package:mobo_rental/features/login/pages/two_factor_authentication.dart';
 
 import 'package:odoo_rpc/odoo_rpc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../Core/services/odoo_session_manager.dart';
+import '../../../Core/services/rental_access_service.dart';
 import '../../../Core/services/session_service.dart';
+import '../utils/server_url_failure.dart';
 
 
 /// Provider for managing the login flow, including server validation and database fetching.
@@ -18,6 +21,20 @@ class LoginProvider with ChangeNotifier {
   bool disableFields = false;
   String? database;
   String? errorMessage;
+
+  /// Set by [login] when credentials were valid but the server is missing
+  /// the required "Rental" module — the session this attempt would have
+  /// created has already been signed out.
+  bool moduleMissing = false;
+
+  /// Set by [login] when credentials were valid but the user is a portal
+  /// user — the session this attempt would have created has already been
+  /// signed out.
+  bool accessDenied = false;
+
+  /// Set by [login] when credentials were valid but the Odoo database behind
+  /// them has expired — nothing was saved, so there is nothing to sign out of.
+  bool databaseExpired = false;
   bool isLoading = false;
   bool isLoadingDatabases = false;
   List<String> dropdownItems = [];
@@ -103,6 +120,13 @@ class LoginProvider with ChangeNotifier {
   /// Updates the network protocol (e.g., http or https) prefix.
   void setProtocol(String protocol) {
     _selectedProtocol = protocol;
+    notifyListeners();
+  }
+
+  /// Drops the current [errorMessage], notifying listeners only if there was one.
+  void clearError() {
+    if (errorMessage == null) return;
+    errorMessage = null;
     notifyListeners();
   }
 
@@ -360,10 +384,12 @@ class LoginProvider with ChangeNotifier {
 
       final response = await Future.any([
         DatabaseService.fetchDatabaseList(baseUrl),
-        Future.delayed(const Duration(seconds: 15)).then(
+        // Leaves room for DatabaseService's one retry of a slow first
+        // connection (2 x 20 s connect) instead of cutting it off at 15 s.
+        Future.delayed(const Duration(seconds: 60)).then(
           (_) => throw TimeoutException(
             'Request timed out',
-            const Duration(seconds: 15),
+            const Duration(seconds: 60),
           ),
         ),
       ]);
@@ -437,37 +463,11 @@ class LoginProvider with ChangeNotifier {
           }
         }
       }
-    } on SocketException catch (e) {
-      if (e.toString().contains('Network is unreachable')) {
-        errorMessage =
-            'No internet connection. Please check your network settings and try again.';
-      } else if (e.toString().contains('Connection refused')) {
-        errorMessage =
-            'Server is not responding. Please verify the server URL and ensure the server is running.';
-      } else {
-        errorMessage =
-            'Network error occurred. Please check your internet connection and server URL.';
-      }
-      _resetDatabaseState();
-    } on TimeoutException catch (_) {
-      errorMessage =
-          'Connection timed out. The server may be slow or unreachable. Please try again.';
-      _resetDatabaseState();
-    } on OdooException catch (e) {
-      errorMessage = _formatOdooError(e);
-      _resetDatabaseState();
-    } on FormatException catch (e) {
-      if (e.toString().toLowerCase().contains('html')) {
-        errorMessage =
-            'Invalid server response. This may not be an Odoo server or the URL path is incorrect.';
-      } else {
-        errorMessage =
-            'Server sent invalid data format. Please verify this is an Odoo server.';
-      }
-      _resetDatabaseState();
     } catch (e) {
-      errorMessage =
-          'Unable to connect to server. Please verify the server URL is correct.';
+      // One classifier for every transport and protocol failure, so an
+      // `https://` address for an HTTP-only server says exactly that instead of
+      // falling through to a generic "verify the server URL".
+      errorMessage = serverUrlErrorMessage(e, scheme: _selectedProtocol);
       _resetDatabaseState();
     } finally {
       isLoadingDatabases = false;
@@ -521,6 +521,9 @@ class LoginProvider with ChangeNotifier {
 
     isLoading = true;
     errorMessage = null;
+    moduleMissing = false;
+    accessDenied = false;
+    databaseExpired = false;
     disableFields = true;
     _safeNotifyListeners();
 
@@ -533,14 +536,58 @@ class LoginProvider with ChangeNotifier {
         throw Exception('Please fill in all required fields.');
       }
 
-      final loginSuccess = await OdooSessionManager.loginAndSaveSession(
-        serverUrl: serverUrl,
-        database: database!,
-        userLogin: userLogin,
-        password: password,
-      );
+      // Nothing is written to the device until this account has passed the
+      // module/access checks below, so one this app refuses is never left
+      // saved on it.
+      OdooSessionManager.beginProvisionalSession();
+
+      final bool loginSuccess;
+      try {
+        loginSuccess = await OdooSessionManager.loginAndSaveSession(
+          serverUrl: serverUrl,
+          database: database!,
+          userLogin: userLogin,
+          password: password,
+        );
+      } catch (_) {
+        await OdooSessionManager.discardProvisionalSession(null);
+        rethrow;
+      }
+
+      if (!loginSuccess) {
+        await OdooSessionManager.discardProvisionalSession(null);
+      }
 
       if (loginSuccess) {
+        // Module is checked first: a server missing sale_renting is always
+        // reported as that, rather than blamed on the user's own access
+        // rights. Portal-user is only checked once the module is confirmed
+        // present.
+        final accessService = RentalAccessService();
+
+        final rentalInstalled = await accessService.isRentalModuleInstalled();
+        if (!rentalInstalled) {
+          // There is no prior account to go back to on a fresh sign-in, so
+          // the provisional session is dropped outright. It was never
+          // written, so nothing is left behind to clean up.
+          await OdooSessionManager.discardProvisionalSession(null);
+          moduleMissing = true;
+          errorMessage = RentalAccessService.moduleMissingMessage;
+          return false;
+        }
+
+        final isPortal = await accessService.isPortalUser();
+        if (isPortal) {
+          await OdooSessionManager.discardProvisionalSession(null);
+          accessDenied = true;
+          errorMessage = RentalAccessService.portalUserMessage;
+          return false;
+        }
+
+        // Cleared every check — this account may now be written to the
+        // device.
+        await OdooSessionManager.commitProvisionalSession();
+
         await _saveCredentials();
         await _setAuthenticationTimestamp();
 
@@ -558,6 +605,13 @@ class LoginProvider with ChangeNotifier {
         errorMessage = 'Login failed. Please check your credentials.';
         return false;
       }
+    } on DatabaseExpiredException {
+      // By type, ahead of every catch below: its text mentions "database",
+      // which the string matching would take for a wrong database name. The
+      // session this attempt started was dropped, unsaved, where it was thrown.
+      databaseExpired = true;
+      errorMessage = DatabaseExpiredException.message;
+      return false;
     } on SocketException catch (e) {
       if (e.toString().contains('Network is unreachable')) {
         errorMessage =
@@ -583,7 +637,7 @@ class LoginProvider with ChangeNotifier {
           message.contains('totp') ||
           message.contains('token_expired')) {
         if (context.mounted) {
-          await Navigator.of(context).push<bool>(
+          final result = await Navigator.of(context).push<Object?>(
             MaterialPageRoute(
               builder: (_) => TotpPage(
                 protocol: selectedProtocol,
@@ -594,6 +648,7 @@ class LoginProvider with ChangeNotifier {
               ),
             ),
           );
+          _applyTotpResult(result);
         }
         return false;
       }
@@ -618,7 +673,7 @@ class LoginProvider with ChangeNotifier {
           errorStr.contains('token_expired') ||
           (errorStr.contains('null') && errorStr.contains('subtype'))) {
         if (context.mounted) {
-          await Navigator.of(context).push<bool>(
+          final result = await Navigator.of(context).push<Object?>(
             MaterialPageRoute(
               builder: (_) => TotpPage(
                 protocol: selectedProtocol,
@@ -629,6 +684,7 @@ class LoginProvider with ChangeNotifier {
               ),
             ),
           );
+          _applyTotpResult(result);
         }
         return false;
       }
@@ -639,6 +695,15 @@ class LoginProvider with ChangeNotifier {
       isLoading = false;
       disableFields = false;
       _safeNotifyListeners();
+    }
+  }
+
+  /// Records why the OTP page closed without signing the user in, so the
+  /// credentials screen reacts to it as it does to the other refusals.
+  void _applyTotpResult(Object? result) {
+    if (result == TotpRejection.databaseExpired) {
+      databaseExpired = true;
+      errorMessage = DatabaseExpiredException.message;
     }
   }
 

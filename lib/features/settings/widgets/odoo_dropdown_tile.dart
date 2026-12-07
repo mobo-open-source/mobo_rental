@@ -53,10 +53,16 @@ class OdooDropdownTile extends StatelessWidget {
           ];
 
     return ListTile(
-      leading: HugeIcon(icon: 
-        icon,
-        color: isDark ? Colors.grey[400] : Colors.black,
-        size: 22,
+      leading: SizedBox(
+        width: 36,
+        height: 36,
+        child: Center(
+          child: HugeIcon(
+            icon: icon,
+            color: isDark ? Colors.grey[400] : Colors.black,
+            size: 20,
+          ),
+        ),
       ),
       title: Text(
         title,
@@ -114,6 +120,7 @@ class OdooDropdownTile extends StatelessWidget {
                     : null,
                 onChanged: onChanged,
                 underline: const SizedBox(),
+                dropdownColor: isDark ? Colors.grey[850] : Colors.white,
                 selectedItemBuilder: (context) {
                   return effectiveOptions.map((option) {
                     final String displayText =
