@@ -243,7 +243,7 @@ class CompanySelectorWidget extends StatelessWidget {
               left: left,
               top: top,
               child: Material(
-                elevation: 10,
+                elevation: 4,
                 borderRadius: BorderRadius.circular(12),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: popoverWidth),
@@ -370,7 +370,7 @@ class _CompanyDropdownContentState extends State<_CompanyDropdownContent> {
 
         return Container(
           width: widget.width ?? 280,
-          constraints: const BoxConstraints(maxHeight: 350),
+          constraints: const BoxConstraints(maxHeight: 480),
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF2D2D2D) : Colors.white,
             borderRadius: BorderRadius.circular(8),
@@ -428,10 +428,13 @@ class _CompanyDropdownContentState extends State<_CompanyDropdownContent> {
                     );
 
                     return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
                       child: Material(
                         color: isActive
-                            ? (primaryColor.withOpacity(0.1))
+                            ? primaryColor.withOpacity(0.1)
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(8),
                         child: InkWell(
@@ -449,7 +452,7 @@ class _CompanyDropdownContentState extends State<_CompanyDropdownContent> {
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 16,
-                              vertical: 8,
+                              vertical: 10,
                             ),
                             child: Row(
                               children: [
@@ -460,22 +463,27 @@ class _CompanyDropdownContentState extends State<_CompanyDropdownContent> {
                                   child: Text(
                                     companyName,
                                     style: TextStyle(
-                                      fontSize: 14,
+                                      fontSize: 13,
                                       fontWeight: isActive
                                           ? FontWeight.w600
                                           : FontWeight.normal,
                                       color: isDark
-                                          ? Colors.white
+                                          ? Colors.white70
                                           : Colors.black87,
                                     ),
                                   ),
                                 ),
                                 const SizedBox(width: 12),
                                 SizedBox(
-                                  width: 20,
-                                  height: 20,
+                                  width: 28,
+                                  height: 28,
                                   child: MoboCheckbox(
                                     value: isAllowed,
+                                    size: 26,
+                                    // The active company cannot be switched
+                                    // off, so its box only displays — at full
+                                    // strength, not dimmed like a disabled one.
+                                    displayOnly: isActive && !isLoading,
                                     onChanged: isLoading
                                         ? null
                                         : (companyId == _tempSelectedCompanyId)
@@ -493,26 +501,9 @@ class _CompanyDropdownContentState extends State<_CompanyDropdownContent> {
                                               }
                                             });
                                           },
-                                    size: 18,
-                                    // semanticsLabel: 'Allowed company: $companyName',
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                //     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                //     decoration: BoxDecoration(
-                                //       color: primaryColor.withOpacity(0.12),
-                                //       borderRadius: BorderRadius.circular(999),
-                                //       border: Border.all(color: primaryColor.withOpacity(0.3)),
-                                //     ),
-                                //     child: Row(
-                                //       mainAxisSize: MainAxisSize.min,
-                                //       children: [
-                                //           'Active',
-                                //           style: TextStyle(fontSize: 11, color: isDark ? Colors.white70 : Colors.black87),
-                                //         ),
-                                //       ],
-                                //     ),
-                                //   ),
                               ],
                             ),
                           ),
@@ -523,113 +514,118 @@ class _CompanyDropdownContentState extends State<_CompanyDropdownContent> {
                 ),
               ),
               // Action Buttons
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: isLoading
-                            ? null
-                            : () {
-                                setState(() {
-                                  _tempSelectedCompanyId =
-                                      widget.provider.selectedCompanyId ?? -1;
-                                  _tempAllowedCompanyIds = widget
-                                      .provider
-                                      .selectedAllowedCompanyIds
-                                      .toSet();
-                                });
-                              },
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(double.infinity, 35),
-                          padding: const EdgeInsets.symmetric(vertical: 0),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              8,
-                            ), // 👈 subtle curve
-                          ),
-                          side: BorderSide(color: primaryColor),
-                          foregroundColor: primaryColor,
-                        ),
-                        child: const Text(
-                          'Reset',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
+              Builder(
+                builder: (context) {
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: () async {
-                          final noActiveChange =
-                              _tempSelectedCompanyId ==
-                              widget.provider.selectedCompanyId;
-                          final noAllowedChange = _setEquals(
-                            _tempAllowedCompanyIds,
-                            widget.provider.selectedAllowedCompanyIds.toSet(),
-                          );
-
-                          final disabled =
-                              isLoading || (noActiveChange && noAllowedChange);
-
-                          if (!disabled) {
-                            await _onConfirm();
-                          }
-                        },
-                        style: ElevatedButton.styleFrom(
-                          minimumSize: const Size(double.infinity, 35),
-                          backgroundColor: primaryColor,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 0),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              8,
-                            ), // 👈 subtle curve
-                          ),
-                          elevation: 0,
-                        ),
-                        child: isLoading
-                            ? Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: const [
-                                  SizedBox(
-                                    width: 14,
-                                    height: 14,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      valueColor: AlwaysStoppedAnimation<Color>(
-                                        Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(width: 8),
-                                  Text(
-                                    'Applying...',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : const Text(
-                                'Confirm',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 48,
+                            child: OutlinedButton(
+                              onPressed: isLoading
+                                  ? null
+                                  : () {
+                                      setState(() {
+                                        _tempSelectedCompanyId =
+                                            widget.provider.selectedCompanyId ??
+                                            -1;
+                                        _tempAllowedCompanyIds = widget
+                                            .provider
+                                            .selectedAllowedCompanyIds
+                                            .toSet();
+                                      });
+                                    },
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: primaryColor,
+                                minimumSize: const Size(double.infinity, 48),
+                                padding: EdgeInsets.zero,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                side: BorderSide(
+                                  color: primaryColor,
+                                  width: 1.2,
                                 ),
                               ),
-                      ),
+                              child: Text(
+                                'Reset',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w500,
+                                  fontSize: 16,
+                                  color: primaryColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: SizedBox(
+                            height: 48,
+                            child: ElevatedButton(
+                              onPressed: () {
+                                final disabled =
+                                    _applying || widget.provider.isSwitching;
+                                if (!disabled) {
+                                  _onConfirm();
+                                }
+                              },
+                              style: ElevatedButton.styleFrom(
+                                minimumSize: const Size(double.infinity, 48),
+                                backgroundColor: primaryColor,
+                                foregroundColor: Colors.white,
+                                padding: EdgeInsets.zero,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                              ),
+                              child: _applying
+                                  ? Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        SizedBox(
+                                          width: 14,
+                                          height: 14,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            valueColor:
+                                                AlwaysStoppedAnimation<Color>(
+                                                  Colors.white,
+                                                ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'Applying...',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : Text(
+                                      'Confirm',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
             ],
           ),

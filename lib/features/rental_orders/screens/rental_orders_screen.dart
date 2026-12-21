@@ -1,6 +1,6 @@
 import 'package:buttons_tabbar/buttons_tabbar.dart';
 import 'package:flutter/material.dart';
-import 'package:hugeicons/hugeicons.dart';
+import 'package:mobo_rental/shared/design/mobo_tokens.dart';
 import 'package:mobo_rental/shared/widgets/empty_state.dart';
 import 'package:mobo_rental/features/home/widgets/floating_action_widgets.dart';
 import 'package:mobo_rental/features/products/widgets/permission_error_view.dart';
@@ -11,7 +11,12 @@ import 'package:mobo_rental/features/rental_orders/widgets/pagination.dart';
 import 'package:mobo_rental/features/rental_orders/widgets/renatl_order_card.dart';
 import 'package:mobo_rental/Core/Widgets/common/textfrom.dart';
 import 'package:provider/provider.dart';
+import 'package:mobo_rental/shared/widgets/mobo/mobo_filter_sheet.dart';
+import 'package:mobo_rental/shared/widgets/mobo/mobo_list_empty_state.dart';
+import 'package:mobo_rental/shared/widgets/mobo/mobo_grouped_list.dart';
+import 'package:mobo_rental/features/rental_orders/models/rental_order_item.dart';
 import 'package:shimmer/shimmer.dart';
+import 'package:mobo_rental/shared/search/rental_order_search_catalog.dart';
 
 class RentalOrdersScreen extends StatefulWidget {
   final isTest;
@@ -119,67 +124,37 @@ class _RentalOrdersScreenState extends State<RentalOrdersScreen> {
                                     'Server side is not responding please check',
                                 lottieAsset: 'assets/lotties/Error 404.json',
                                 onAction: () {
-                                  rentalProvider.searchRentalOrders(context, searchQuery: null);
+                                  rentalProvider.searchRentalOrders(
+                                    context,
+                                    searchQuery: null,
+                                  );
                                 },
                                 actionLabel: 'Retry',
                               ),
                             ],
                           ),
                         );
-
-                      } else if (rentalProvider.isRentalOrderScreenLoading ==
-                              false &&
-                          rentalProvider.rentalOrderScreenList.isEmpty) {
-                        return ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          children: [
-                            SizedBox(
-                              height: height * 0.6,
-                              child: Center(
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    HugeIcon(
-                                      icon: HugeIcons.strokeRoundedDocumentCode,
-                                      size: 60,
-                                      color: Colors.grey,
-                                    ),
-                                    SizedBox(height: 10),
-                                    Text(
-                                      'No Order Available',
-                                      style: TextStyle(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.grey.shade600,
-                                      ),
-                                    ),
-                                    SizedBox(height: 10),
-                                    Text(
-                                      'No orders match your search criteria.',
-                                      style: TextStyle(
-                                        color: Colors.grey.shade600,
-                                      ),
-                                    ),
-                                    SizedBox(height: 5),
-                                    Text(
-                                      'Try different keywords',
-                                      style: TextStyle(
-                                        color: Colors.grey.shade600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
+                      } else if (rentalProvider.rentalOrderScreenList.isEmpty) {
+                        return MoboListEmptyState(
+                          entityPlural: 'Rental Orders',
+                          isFiltered:
+                              rentalProvider.appliedFilters.isNotEmpty ||
+                              rentalProvider.isGrouped,
+                          onClearFilters: () {
+                            rentalProvider.clearFilters();
+                            rentalProvider.setGroupBy(context, null);
+                          },
+                          onRetry: () => rentalProvider.searchRentalOrders(
+                            context,
+                            searchQuery: null,
+                          ),
                         );
+                      } else if (rentalProvider.isGrouped) {
+                        return _buildGroupedList(rentalProvider, isDark);
                       } else {
                         return ListView.builder(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 15,
-                            vertical: 15,
-                          ),
+                          padding: const EdgeInsets.only(bottom: 80),
                           itemCount:
                               rentalProvider.rentalOrderScreenList.length,
                           itemBuilder: (context, index) {
@@ -210,24 +185,20 @@ class _RentalOrdersScreenState extends State<RentalOrdersScreen> {
 
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.only(bottom: 80),
       itemCount: 5,
       itemBuilder: (context, index) {
         return Container(
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 18),
-          margin: const EdgeInsets.only(bottom: 10, top: 5),
+          margin: const EdgeInsets.only(bottom: 12, right: 12, left: 12),
           decoration: BoxDecoration(
             color: isdark ? Colors.grey[850] : Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: isdark
-                ? []
-                : [
-                    BoxShadow(
-                      color: Colors.black.withAlpha(30),
-                      offset: const Offset(-1, 0),
-                      blurRadius: 5,
-                    ),
-                  ],
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isdark ? Colors.grey[850]! : Colors.grey[200]!,
+              width: 0.5,
+            ),
+            boxShadow: MoboShadows.card,
           ),
           child: Shimmer.fromColors(
             baseColor: baseColor,
@@ -273,369 +244,81 @@ class _RentalOrdersScreenState extends State<RentalOrdersScreen> {
     );
   }
 
-  openFilter(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  /// The list split into collapsible sections, one per group.
+  ///
+  /// Headers carry the server's own count from `read_group`, so they describe
+  /// the whole group rather than the page that happens to be loaded, and a
+  /// section's orders are fetched the first time it is opened.
+  Widget _buildGroupedList(RentalOrderProvider provider, bool isDark) {
+    if (provider.groups.isEmpty) {
+      return MoboListEmptyState(
+        entityPlural: 'Rental Orders',
+        isFiltered: true,
+        onClearFilters: () {
+          provider.clearFilters();
+          provider.setGroupBy(context, null);
+        },
+      );
+    }
 
-    final mediaQuery = MediaQuery.of(context);
-    final height = mediaQuery.size.height;
-    final provider = context.read<DashboardProvider>;
-    final rentalProvider = Provider.of<RentalOrderProvider>(
-      context,
-      listen: false,
-    );
-
-    rentalProvider.resetTempFiltersToApplied();
-
-    showModalBottomSheet(
-      isDismissible: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(25.0)),
-      ),
-      backgroundColor: isDark ? const Color(0xFF121212) : Colors.white,
-      context: context,
-      isScrollControlled: true,
-      barrierColor: Colors.black38,
-      constraints: BoxConstraints.expand(height: height * 0.9),
-      builder: (sheetContext) {
-        return DefaultTabController(
-          length: 1,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    CustomText(
-                      text: 'Filter',
-                      size: 20,
-                      fontweight: FontWeight.bold,
-                      textcolor: isDark ? Colors.white : Colors.black,
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.pop(context),
-                      icon: Icon(
-                        Icons.close,
-                        color: isDark ? Colors.white : Colors.black,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                margin: EdgeInsets.symmetric(horizontal: 20),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? const Color(0xFF1E1E1E)
-                      : Colors.grey.shade100,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: ButtonsTabBar(
-                  backgroundColor: Theme.of(context).primaryColor,
-                  labelStyle: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  radius: 10,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 65),
-                  tabs: const [Tab(text: "Filter")],
-                ),
-              ),
-              Expanded(child: TabBarView(children: [buildFilterView(context)])),
-              buildBottomButtons(context),
-            ],
+    return MoboGroupedList<RentalOrderItem>(
+      padding: const EdgeInsets.only(bottom: 80, top: 8),
+      groups: [
+        for (final group in provider.groups)
+          MoboListGroup<RentalOrderItem>(
+            key: group.key,
+            label: group.label,
+            count: group.count,
+            records: provider.groupRecords[group.key],
           ),
+      ],
+      loadingKeys: provider.loadingGroups,
+      groupErrors: provider.groupErrors,
+      recordKey: (order) => '${order.id}',
+      onExpand: (listGroup) {
+        final match = provider.groups.firstWhere(
+          (g) => g.key == listGroup.key,
+          orElse: () => provider.groups.first,
         );
+        provider.loadGroupRecords(match);
       },
+      itemBuilder: (context, order) =>
+          RentalOrdersCard(item: order, isdark: isDark),
     );
   }
 
-  Widget buildFilterView(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Consumer<RentalOrderProvider>(
-      builder: (context, provider, child) {
-        final List<String> activeStatusFilters = provider.tempFilters
-            .where(
-              (filterName) => [
-                'To Do Today',
-                'Late',
-                'Quotation',
-                'Pickup',
-                'Return',
-                'Cancelled',
-                'My Orders',
-              ].contains(filterName),
-            )
-            .toList();
-
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            if (activeStatusFilters.isNotEmpty) ...[
-              Text(
-                "Active Filters",
-                style: TextStyle(
-                  color: isDark ? Colors.grey.shade400 : Colors.grey,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: activeStatusFilters.map((filterName) {
-                  return activeFilterChip(
-                    label: filterName,
-                    onTap: () {
-                      provider.toggleTempFilter(filterName);
-                    },
-                    context: context,
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 20),
-            ],
-            Text(
-              "Status",
-              style: TextStyle(
-                color: isDark ? Colors.grey.shade400 : Colors.grey,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                statusFilterContainer(
-                  'To Do Today',
-                  isSelected: provider.tempFilters.contains('To Do Today'),
-                  ontap: () {
-                    provider.toggleTempFilter('To Do Today');
-                  },
-                  context: context,
-                ),
-                statusFilterContainer(
-                  'Late',
-                  isSelected: provider.tempFilters.contains('Late'),
-                  ontap: () {
-                    provider.toggleTempFilter('Late');
-                  },
-                  context: context,
-                ),
-                statusFilterContainer(
-                  'Quotation',
-                  isSelected: provider.tempFilters.contains('Quotation'),
-                  ontap: () {
-                    provider.toggleTempFilter('Quotation');
-                  },
-                  context: context,
-                ),
-                statusFilterContainer(
-                  'Pickup',
-                  isSelected: provider.tempFilters.contains('Pickup'),
-                  ontap: () {
-                    provider.toggleTempFilter('Pickup');
-                  },
-                  context: context,
-                ),
-                statusFilterContainer(
-                  'Return',
-                  isSelected: provider.tempFilters.contains('Return'),
-                  ontap: () {
-                    provider.toggleTempFilter('Return');
-                  },
-                  context: context,
-                ),
-                statusFilterContainer(
-                  'Cancelled',
-                  isSelected: provider.tempFilters.contains('Cancelled'),
-                  ontap: () {
-                    provider.toggleTempFilter('Cancelled');
-                  },
-                  context: context,
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            CustomText(
-              text: "Date Range (Creation Date)",
-              textcolor: isDark ? Colors.grey.shade400 : Colors.grey,
-              fontweight: FontWeight.w600,
-            ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: filterDateField(
-                    provider.tempStartDateLabel,
-                    () => chooseStartDate(context),
-                  ),
-                ),
-                SizedBox(width: 20),
-                Expanded(
-                  child: filterDateField(
-                    provider.tempEndDateLabel,
-                    () => chooseEndDate(context),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget activeFilterChip({
-    required String label,
-    required VoidCallback onTap,
-    required BuildContext context,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: isDark
-              ? Theme.of(context).primaryColor.withAlpha(80)
-              : Theme.of(context).primaryColor.withAlpha(40),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: Theme.of(context).primaryColor.withAlpha(120),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: TextStyle(color: isDark ? Colors.white : Colors.black),
-            ),
-            const SizedBox(width: 6),
-            Icon(
-              Icons.close,
-              size: 16,
-              color: isDark ? Colors.white : Colors.black,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget filterDateField(String dateText, VoidCallback onTap) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final mediaQuery = MediaQuery.of(context);
-    final width = mediaQuery.size.width;
-    final height = mediaQuery.size.height;
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        width: width * 0.3,
-        padding: EdgeInsets.symmetric(horizontal: 9, vertical: 9),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: isDark ? Colors.grey.shade600 : Colors.grey,
-          ),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.calendar_today,
-              color: isDark ? Colors.grey.shade400 : Colors.grey,
-              size: 18,
-            ),
-            SizedBox(width: 5),
-            Text(
-              dateText,
-              style: TextStyle(
-                fontSize: 14,
-                color: isDark ? Colors.grey.shade300 : Colors.grey,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> chooseStartDate(BuildContext context) async {
+  /// Odoo's own rental filters and Group By options.
+  ///
+  /// Both lists come from [RentalOrderSearchCatalog], which mirrors
+  /// `rental_order_view_search` in `sale_renting` — the same view in 17, 18
+  /// and 19.
+  void openFilter(BuildContext context) {
     final provider = Provider.of<RentalOrderProvider>(context, listen: false);
 
-    final DateTime? pickedDate = await showDatePicker(
+    showMoboFilterSheet(
       context: context,
-      initialDate: DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.light(
-              primary: Theme.of(context).primaryColor,
-              onPrimary: Colors.white,
-              surface: Colors.white,
-              onSurface: Colors.black87,
-            ),
-            datePickerTheme: DatePickerThemeData(
-              dividerColor: Colors.transparent,
-              headerBackgroundColor: Theme.of(context).primaryColor,
-              headerForegroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(28),
-              ),
-            ),
-          ),
-          child: child!,
+      filters: provider.availableFilters,
+      groupBys: provider.availableGroupBys,
+      selectedFilterIds: provider.appliedFilters,
+      groupBy: provider.selectedGroupBy,
+      sectionLabels: RentalOrderSearchCatalog.sectionLabels(),
+      dateSectionLabel: 'Order Date',
+      dateFrom: provider.appliedStartDate,
+      dateTo: provider.appliedEndDate,
+      onClearAll: () {
+        provider.clearFilters();
+        provider.setGroupBy(context, null);
+      },
+      onApply: (result) {
+        provider.setFilters(
+          result.filterIds,
+          from: result.dateFrom,
+          to: result.dateTo,
         );
+        // Handles both branches: a field fetches the group headers, null
+        // refetches the flat list.
+        provider.setGroupBy(context, result.groupBy);
       },
     );
-
-    if (pickedDate != null) {
-      provider.setStartDate(pickedDate);
-    }
-  }
-
-  Future<void> chooseEndDate(BuildContext context) async {
-    final provider = Provider.of<RentalOrderProvider>(context, listen: false);
-
-    final DateTime? pickedDate = await showDatePicker(
-      context: context,
-      initialDate: DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.light(
-              primary: Theme.of(context).primaryColor,
-              onPrimary: Theme.of(context).colorScheme.secondary,
-              surface: Theme.of(context).colorScheme.secondary,
-              onSurface: Colors.black87,
-            ),
-            datePickerTheme: DatePickerThemeData(
-              dividerColor: Colors.transparent,
-              headerBackgroundColor: Theme.of(context).primaryColor,
-              headerForegroundColor: Theme.of(context).secondaryHeaderColor,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(28),
-              ),
-            ),
-          ),
-          child: child!,
-        );
-      },
-    );
-
-    if (pickedDate != null) {
-      provider.setEndDate(pickedDate);
-    }
   }
 }

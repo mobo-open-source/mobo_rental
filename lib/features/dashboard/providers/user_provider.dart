@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:mobo_rental/Core/services/odoo_session_manager.dart';
 import 'package:provider/provider.dart';
@@ -26,7 +25,7 @@ class UserProvider extends ChangeNotifier {
 
     try {
       final session = await OdooSessionManager.getCurrentSession();
-      if (session == null || session.userId == null) {
+      if (session == null) {
         userInfoLoading = false;
         notifyListeners();
         return;

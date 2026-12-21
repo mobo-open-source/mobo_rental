@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:mobo_rental/features/dashboard/models/recently_created.dart';
 import 'package:mobo_rental/features/dashboard/models/recently_cancelled.dart';
 import 'package:mobo_rental/features/dashboard/models/recently_returned_product.dart';
+import 'package:mobo_rental/features/dashboard/widgets/dashboard_card_style.dart';
 import 'package:mobo_rental/features/dashboard/widgets/top_customer.dart';
 import 'package:provider/provider.dart';
 import 'package:shimmer/shimmer.dart';
 
 import 'package:mobo_rental/features/dashboard/providers/dashboard_provider.dart';
-import 'package:mobo_rental/features/dashboard/screens/dashboard_screen.dart';
 
 class RecentActivitySection extends StatelessWidget {
   final bool isDark;
@@ -18,7 +18,6 @@ class RecentActivitySection extends StatelessWidget {
   Widget build(BuildContext context) {
     final dashboardProvider = context.watch<DashboardProvider>();
 
-    final backgroundColor = isDark ? Colors.grey[900] : Colors.white;
     final primaryTextColor = isDark ? Colors.white : Colors.black87;
     final secondaryTextColor = isDark ? Colors.white70 : Colors.black54;
 
@@ -32,96 +31,93 @@ class RecentActivitySection extends StatelessWidget {
         dashboardProvider.recentlyReturnedProducts.isEmpty &&
         dashboardProvider.recentlyCancelledRentalOrders.isEmpty;
 
+    // Each activity is its own card (as on the sale app's dashboard); only
+    // the empty state keeps an outer box.
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 5,
-            spreadRadius: 3,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (isLoadingData)
-            _buildShimmerEffect(isDark)
-          else if (hasNoActivities)
-            dashbordErrorState(
-              isdark: isDark,
-              message: 'No rental activities available',
-            )
-          else ...[
-            if (dashboardProvider.recentlyCreatedRentalOrders.isNotEmpty)
-              _activityTile(
-                isDark: isDark,
-                child: _createdOrderBlock(
-                  title: 'Recently Created Rental Orders',
-                  item: dashboardProvider.recentlyCreatedRentalOrders.first,
-                  textColor: primaryTextColor,
-                  subTextColor: secondaryTextColor,
-                ),
-              ),
-
-            if (dashboardProvider.recentlyReturnedProducts.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: _activityTile(
+      decoration: !isLoadingData && hasNoActivities
+          ? dashboardEmptyCardDecoration(isDark)
+          : null,
+      child: dashboardCrossFade(
+        stateKey: isLoadingData ? 0 : (hasNoActivities ? 1 : 2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (isLoadingData)
+              _buildShimmerEffect(isDark)
+            else if (hasNoActivities)
+              dashbordErrorState(
+                isdark: isDark,
+                title: 'No recent activity',
+                subtitle: 'Your recent rental activity will appear here',
+              )
+            else ...[
+              if (dashboardProvider.recentlyCreatedRentalOrders.isNotEmpty)
+                _activityTile(
                   isDark: isDark,
-                  child: _returnedProductBlock(
-                    title: 'Recently Returned Products',
-                    product: dashboardProvider.recentlyReturnedProducts.first,
+                  child: _createdOrderBlock(
+                    context: context,
+                    title: 'Recently Created Rental Orders',
+                    item: dashboardProvider.recentlyCreatedRentalOrders.first,
                     textColor: primaryTextColor,
                     subTextColor: secondaryTextColor,
                   ),
                 ),
-              ),
 
-            if (dashboardProvider.recentlyCancelledRentalOrders.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: _activityTile(
-                  isDark: isDark,
-                  child: _cancelledOrderBlock(
-                    title: 'Recently Cancelled Rentals',
-                    item: dashboardProvider.recentlyCancelledRentalOrders.first,
-                    textColor: primaryTextColor,
-                    subTextColor: secondaryTextColor,
+              if (dashboardProvider.recentlyReturnedProducts.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: _activityTile(
+                    isDark: isDark,
+                    child: _returnedProductBlock(
+                      context: context,
+                      title: 'Recently Returned Products',
+                      product: dashboardProvider.recentlyReturnedProducts.first,
+                      textColor: primaryTextColor,
+                      subTextColor: secondaryTextColor,
+                    ),
                   ),
                 ),
-              ),
+
+              if (dashboardProvider.recentlyCancelledRentalOrders.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: _activityTile(
+                    isDark: isDark,
+                    child: _cancelledOrderBlock(
+                      context: context,
+                      title: 'Recently Cancelled Rentals',
+                      item:
+                          dashboardProvider.recentlyCancelledRentalOrders.first,
+                      textColor: primaryTextColor,
+                      subTextColor: secondaryTextColor,
+                    ),
+                  ),
+                ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
 
   Widget _activityTile({required Widget child, required bool isDark}) {
     return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: isDark ? Colors.grey[850] : Colors.grey[50],
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDark ? Colors.grey[800]! : Colors.grey[200]!,
-        ),
-      ),
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: dashboardCardDecoration(isDark),
       child: child,
     );
   }
 
   Widget _createdOrderBlock({
+    required BuildContext context,
     required String title,
     required RecentlyCreatedRentalOrderItem item,
     required Color textColor,
     required Color subTextColor,
   }) {
     return _simpleBlock(
+      context: context,
       title: title,
       line1: item.orderCode,
       line2: 'Order for ${item.customerName}',
@@ -132,12 +128,14 @@ class RecentActivitySection extends StatelessWidget {
   }
 
   Widget _cancelledOrderBlock({
+    required BuildContext context,
     required String title,
     required RecentlyCancelledRentalOrderItem item,
     required Color textColor,
     required Color subTextColor,
   }) {
     return _simpleBlock(
+      context: context,
       title: title,
       line1: item.orderCode,
       line2: 'Order for ${item.customerName}',
@@ -148,12 +146,14 @@ class RecentActivitySection extends StatelessWidget {
   }
 
   Widget _returnedProductBlock({
+    required BuildContext context,
     required String title,
     required ReturnedProductItem product,
     required Color textColor,
     required Color subTextColor,
   }) {
     return _simpleBlock(
+      context: context,
       title: title,
       line1: product.productName,
       line2: 'Returned from ${product.orderCode}',
@@ -164,6 +164,7 @@ class RecentActivitySection extends StatelessWidget {
   }
 
   Widget _simpleBlock({
+    required BuildContext context,
     required String title,
     required String line1,
     required String line2,
@@ -174,37 +175,18 @@ class RecentActivitySection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: subTextColor,
-          ),
-        ),
-        const SizedBox(height: 6),
+        // Heading on the left, how long ago at the top right.
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    line1,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: textColor,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    line2,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: subTextColor),
-                  ),
-                ],
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: subTextColor,
+                ),
               ),
             ),
             const SizedBox(width: 8),
@@ -213,6 +195,22 @@ class RecentActivitySection extends StatelessWidget {
               style: TextStyle(fontSize: 12, color: subTextColor),
             ),
           ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          line1,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: Theme.of(context).primaryColor,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          line2,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 13, color: subTextColor),
         ),
       ],
     );

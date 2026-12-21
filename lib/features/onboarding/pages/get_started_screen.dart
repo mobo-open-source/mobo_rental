@@ -289,9 +289,6 @@ class _GetStartedScreenState extends State<GetStartedScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.primaryColor,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(4),
-              ),
               elevation: 0,
               shadowColor: AppTheme.primaryColor.withOpacity(0.3),
             ),

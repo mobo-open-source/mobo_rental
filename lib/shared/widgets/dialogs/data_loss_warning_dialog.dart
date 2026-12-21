@@ -41,12 +41,12 @@ class DataLossWarningDialog extends StatelessWidget {
               ),
               padding: const EdgeInsets.all(16),
               child: HugeIcon(
-icon:                HugeIcons.strokeRoundedAlert02,
+                icon: HugeIcons.strokeRoundedAlert02,
                 color: isDark ? Colors.white : primaryColor,
                 size: 32,
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 24),
 
             // Title
             Text(
@@ -58,7 +58,7 @@ icon:                HugeIcons.strokeRoundedAlert02,
               ),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 4),
 
             // Message
             Text(
@@ -76,16 +76,15 @@ icon:                HugeIcons.strokeRoundedAlert02,
             Row(
               children: [
                 Expanded(
-                  child: TextButton(
+                  child: OutlinedButton(
                     onPressed:
                         onCancel ?? () => Navigator.of(context).pop(false),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      minimumSize: const Size(0, 40),
+                      side: BorderSide(color: primaryColor, width: 1.5),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(
-                          color: isDark ? Colors.grey[600]! : Colors.grey[300]!,
-                        ),
                       ),
                     ),
                     child: Text(
@@ -93,7 +92,7 @@ icon:                HugeIcons.strokeRoundedAlert02,
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w500,
-                        color: isDark ? Colors.grey[300] : Colors.grey[700],
+                        color: primaryColor,
                       ),
                     ),
                   ),
@@ -109,7 +108,8 @@ icon:                HugeIcons.strokeRoundedAlert02,
                       backgroundColor: primaryColor,
                       foregroundColor: Colors.white,
                       elevation: 0,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      minimumSize: const Size(0, 40),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),

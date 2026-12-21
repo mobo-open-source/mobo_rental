@@ -1,11 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:hugeicons/hugeicons.dart';
 import 'package:mobo_rental/features/rental_orders/providers/rental_order_provider.dart';
 import 'package:mobo_rental/features/rental_orders/widgets/filters.dart';
+import 'package:mobo_rental/shared/widgets/mobo/mobo_search_filter_bar.dart';
 
-class SearchAndPaginationBar extends StatelessWidget {
+/// The orders list header — the same bar the products and customers lists
+/// use, so the three screens read as one app.
+class SearchAndPaginationBar extends StatefulWidget {
   final RentalOrderProvider rentalProvider;
   final VoidCallback onOpenFilter;
+
+  /// Ignored — the bar resolves light and dark from the theme.
   final bool isdark;
 
   const SearchAndPaginationBar({
@@ -16,157 +22,64 @@ class SearchAndPaginationBar extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: isdark
-          ? Colors.grey[900]
-          : Theme.of(context).colorScheme.secondary,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              height: 50,
-              decoration: BoxDecoration(
-                color: isdark ? Colors.grey[850] : Colors.white,
-                borderRadius: BorderRadius.circular(12.0),
-                boxShadow: isdark
-                    ? []
-                    : [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(.05),
-                          offset: const Offset(0, 6),
-                          blurRadius: 16,
-                          spreadRadius: 2
-                        ),
-                      ],
-              ),
-              child: TextField(
-                textAlignVertical: TextAlignVertical.center,
-                style: TextStyle(color: isdark ? Colors.white : Colors.black),
-                decoration: InputDecoration(
-                  hintText: 'Search by rental ID or customer...',
-                  hintStyle: TextStyle(
-                    color: isdark ? Colors.grey[400] : Colors.grey.shade700,
-                    fontSize: 14,
-                  ),
-                  border: InputBorder.none,
-                  prefixIconConstraints: const BoxConstraints(minWidth: 45),
-                  prefixIcon: InkWell(
-                    onTap: onOpenFilter,
-                    child: HugeIcon(
-                      icon: HugeIcons.strokeRoundedFilterHorizontal,
-                      color: isdark ? Colors.grey[400] : Colors.grey.shade500,
-                      size: 18,
-                    ),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 13),
-                ),
-                onChanged: (value) {
-                  rentalProvider.searchRentalOrders(
-                    context,
-                    searchQuery: value,
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                rentalProvider.appliedFilters.isEmpty
-                    ? Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Text(
-                          'No filters applied',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: isdark
-                                ? Colors.white70
-                                : Theme.of(
-                                    context,
-                                  ).colorScheme.onSurface.withOpacity(0.7),
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      )
-                    : ActivefilterBadge(
-                        isdark: isdark,
-                        rentalProvider: rentalProvider,
-                      ),
-                paginationWidget(context, rentalProvider),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  State<SearchAndPaginationBar> createState() => _SearchAndPaginationBarState();
 }
 
-class ActivefilterBadge extends StatelessWidget {
-  const ActivefilterBadge({
-    super.key,
-    required this.isdark,
-    required this.rentalProvider,
-  });
+class _SearchAndPaginationBarState extends State<SearchAndPaginationBar> {
+  final TextEditingController _controller = TextEditingController();
+  Timer? _debounce;
 
-  final bool isdark;
-  final RentalOrderProvider rentalProvider;
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  /// Every keystroke used to be its own round trip to Odoo; typing a customer
+  /// name fired a dozen searches and the last to return won, which is not
+  /// necessarily the last one typed.
+  void _onSearchChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted) return;
+      widget.rentalProvider.searchRentalOrders(
+        context,
+        searchQuery: value.isEmpty ? null : value,
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: isdark ? Colors.white70 : Colors.black,
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          //   icon: HugeIcons.strokeRoundedFilterHorizontal,
-          //   size: 14,
-          //   color: Colors.white,
-          // ),
-          Text(
-            '${rentalProvider.appliedFilters.length} Active',
-            style: TextStyle(
-              fontSize: 12,
-              color: isdark ? Colors.black : Colors.white,
-              fontWeight: FontWeight.w500,
+    return Material(
+      // The page's own background (events' scaffold tone), so the search bar
+      // area is not a different shade from the list beneath it.
+      color: Theme.of(context).scaffoldBackgroundColor,
+      // No wrapper padding, exactly as the products screen mounts the same bar.
+      child: MoboSearchFilterBar(
+        title: 'rental ID or customer',
+        controller: _controller,
+        onChanged: _onSearchChanged,
+        onFilterTap: widget.onOpenFilter,
+        leading: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MoboActiveFiltersBadge(
+              count: widget.rentalProvider.appliedFilters.length,
+              hasGroupBy: widget.rentalProvider.isGrouped,
             ),
-          ),
-        ],
+            if (widget.rentalProvider.isGrouped) ...[
+              if (widget.rentalProvider.appliedFilters.isNotEmpty)
+                const SizedBox(width: 6),
+              MoboGroupByPill(
+                label: widget.rentalProvider.selectedGroupByLabel ?? '',
+              ),
+            ],
+          ],
+        ),
+        trailing: paginationWidget(context, widget.rentalProvider),
       ),
     );
   }
 }
-
-//     required this.count,
-//     required this.theme,
-//   });
-
-//   Widget build(BuildContext context) {
-
-//       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-//       decoration: BoxDecoration(
-//         color: isDark ? Colors.white70 : Colors.black,
-//         borderRadius: BorderRadius.circular(12),
-//       ),
-//       child: Row(
-//         mainAxisSize: MainAxisSize.min,
-//         children: [
-//             size: 14,
-//             color: Colors.white,
-//           ),
-//             '$count active',
-            // style: TextStyle(
-            //   fontSize: 12,
-            //   color: isDark ? Colors.black : Colors.white,
-            //   fontWeight: FontWeight.w500,
-            // ),
-//           ),
-//         ],
-//       ),

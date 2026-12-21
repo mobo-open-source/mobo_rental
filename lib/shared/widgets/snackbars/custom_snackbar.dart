@@ -40,9 +40,7 @@ class CustomSnackbar {
         behavior: SnackBarBehavior.floating,
         backgroundColor: Colors.transparent,
         elevation: 0,
-        // Disable swipe-to-dismiss to avoid rare blank-screen artifacts during
-        // the SnackBar route's dismiss animation on some devices/emulators.
-        dismissDirection: DismissDirection.none,
+        dismissDirection: DismissDirection.horizontal,
         margin: const EdgeInsets.only(left: 16, right: 16, bottom: 100),
         content: _SnackBarContent(
           title: title,
@@ -189,7 +187,7 @@ class _SnackBarContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
       decoration: BoxDecoration(
         color: colors.backgroundColor,
         borderRadius: BorderRadius.circular(12),
@@ -242,13 +240,18 @@ class _SnackBarContent extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            // 40x40 so the tap target isn't just the 16px glyph.
             GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: onClose,
-              child: Icon(
-                Icons.close,
-                size: 16,
-                color: isDark ? Colors.grey[300] : Colors.grey[100],
+              child: SizedBox(
+                width: 40,
+                height: 40,
+                child: Icon(
+                  Icons.close,
+                  size: 18,
+                  color: isDark ? Colors.grey[300] : Colors.grey[100],
+                ),
               ),
             ),
           ],

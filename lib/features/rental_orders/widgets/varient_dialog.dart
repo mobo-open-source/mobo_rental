@@ -20,7 +20,7 @@ class VariantDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return Dialog(
       insetPadding: const EdgeInsets.all(16),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -28,7 +28,7 @@ class VariantDialog extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             decoration: const BoxDecoration(
               color: Color(0xFFC63A5A),
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
             ),
             child: Row(
               children: [
@@ -112,7 +112,7 @@ class _VariantTile extends StatelessWidget {
           variantCount: 0,
         );
 
-        openProductDialog(
+        addProductToOrder(
           parentContext,
           productModel,
           specificVariantId: variant.id,

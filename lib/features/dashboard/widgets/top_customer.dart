@@ -4,6 +4,7 @@ import 'package:hugeicons/hugeicons.dart';
 import 'package:mobo_rental/features/dashboard/models/top_customer_model.dart';
 import 'package:shimmer/shimmer.dart';
 import '../../../shared/widgets/odoo_avatar.dart';
+import 'dashboard_card_style.dart';
 
 class TopCustomersListTile extends StatelessWidget {
   final bool isLoading;
@@ -19,90 +20,89 @@ class TopCustomersListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Loaded rows are each their own card (as on the sale app's dashboard),
+    // so only the empty state keeps an outer box.
+    final isEmpty = !isLoading && customers.isEmpty;
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 8),
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      decoration: BoxDecoration(
-        color: isdark ? Colors.grey[850] : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: isdark
-            ? []
-            : [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.06),
-                  blurRadius: 5,
-                  spreadRadius: 3,
-                  offset: Offset(1, 2),
-                ),
-              ],
-      ),
-      child: isLoading
-          ? _buildShimmer()
-          : customers.isEmpty
-          ? dashbordErrorState(
-              isdark: isdark,
-              message: 'No rental customers available\nwith confirmed orders',
-            )
-          : ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: customers.length,
-              separatorBuilder: (_, __) => const SizedBox.shrink(),
-              itemBuilder: (context, index) {
-                final customer = customers[index];
+      decoration: isEmpty ? dashboardEmptyCardDecoration(isdark) : null,
+      child: dashboardCrossFade(
+        stateKey: isLoading ? 0 : (customers.isEmpty ? 1 : 2),
+        child: isLoading
+            ? _buildShimmer()
+            : customers.isEmpty
+            ? dashbordErrorState(
+                isdark: isdark,
+                icon: HugeIcons.strokeRoundedUserMultiple,
+                title: 'No top customers',
+                subtitle:
+                    'Customers with confirmed rental orders\nwill appear here',
+              )
+            : ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: customers.length,
+                separatorBuilder: (_, __) => const SizedBox.shrink(),
+                itemBuilder: (context, index) {
+                  final customer = customers[index];
 
-                return ListTile(
-                  dense: true,
-                  leading: OdooAvatar(
-                    imageBase64:
-                        customer.avatarBase64 ??
-                        (customer.avatarBytes != null
-                            ? base64Encode(customer.avatarBytes!)
-                            : null),
-                    size: 36,
-                    iconSize: 18,
-                    placeholderColor: isdark
-                        ? Colors.grey[700]
-                        : Colors.grey[100],
-                    iconColor: isdark ? Colors.grey[400] : Colors.grey[600],
-                  ),
-                  title: Text(
-                    customer.customerName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: isdark ? Colors.white : Colors.black,
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: dashboardCardDecoration(isdark),
+                    child: ListTile(
+                      dense: true,
+                      leading: OdooAvatar(
+                        imageBase64:
+                            customer.avatarBase64 ??
+                            (customer.avatarBytes != null
+                                ? base64Encode(customer.avatarBytes!)
+                                : null),
+                        size: 36,
+                        iconSize: 18,
+                        placeholderColor: isdark
+                            ? Colors.grey[700]
+                            : Colors.grey[100],
+                        iconColor: isdark ? Colors.grey[400] : Colors.grey[600],
+                      ),
+                      title: Text(
+                        customer.customerName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: isdark ? Colors.white : Colors.black,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Rentals',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isdark ? Colors.grey[500] : Colors.black54,
+                        ),
+                      ),
+                      trailing: Text(
+                        customer.rentalCount.toString(),
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: isdark ? Colors.white : Colors.black,
+                        ),
+                      ),
                     ),
-                  ),
-                  subtitle: Text(
-                    'Rentals',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: isdark ? Colors.grey[500] : Colors.black54,
-                    ),
-                  ),
-                  trailing: Text(
-                    customer.rentalCount.toString(),
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: isdark ? Colors.white : Colors.black,
-                    ),
-                  ),
-                );
-              },
-            ),
+                  );
+                },
+              ),
+      ),
     );
   }
 
   Widget _buildShimmer() {
-    final Color baseColor = isdark ? Colors.grey[850]! : Colors.grey.shade300;
+    final Color baseColor = isdark ? Colors.grey[800]! : Colors.grey.shade200;
     final Color highlightColor = isdark
-        ? Colors.grey[600]!
-        : Colors.grey.shade100;
-    final Color blockColor = isdark ? Colors.grey[800]! : Colors.white;
+        ? Colors.grey[700]!
+        : Colors.grey.shade50;
+    const Color blockColor = Colors.white;
 
     return ListView.builder(
       shrinkWrap: true,
@@ -116,7 +116,7 @@ class TopCustomersListTile extends StatelessWidget {
             highlightColor: highlightColor,
             child: Row(
               children: [
-                CircleAvatar(radius: 18, backgroundColor: blockColor),
+                const CircleAvatar(radius: 18, backgroundColor: blockColor),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -143,12 +143,18 @@ class TopCustomersListTile extends StatelessWidget {
   }
 }
 
+/// Empty state shared by the dashboard lists (matches the sale app's
+/// "No recent items" placeholder).
 class dashbordErrorState extends StatelessWidget {
-  final String message;
+  final String title;
+  final String subtitle;
+  final List<List<dynamic>> icon;
   const dashbordErrorState({
     super.key,
     required this.isdark,
-    required this.message,
+    required this.title,
+    required this.subtitle,
+    this.icon = HugeIcons.strokeRoundedClock01,
   });
 
   final bool isdark;
@@ -156,22 +162,33 @@ class dashbordErrorState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 100,
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
       alignment: Alignment.center,
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
           HugeIcon(
-            icon: HugeIcons.strokeRoundedAlert01,
-            color: isdark ? Colors.grey[400] : Colors.black54,
+            icon: icon,
+            size: 32,
+            color: isdark ? Colors.grey[600]! : Colors.grey[400]!,
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Text(
-            message,
+            title,
+            style: TextStyle(
+              color: isdark ? Colors.grey[400] : Colors.grey[600],
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 14,
-              color: isdark ? Colors.grey[400] : Colors.black54,
+              color: isdark ? Colors.grey[500] : Colors.grey[500],
+              fontSize: 12,
             ),
           ),
         ],

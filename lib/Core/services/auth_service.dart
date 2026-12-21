@@ -1,5 +1,7 @@
 import 'package:odoo_rpc/odoo_rpc.dart';
 
+import 'odoo_http_client.dart';
+
 /// Service for handling Odoo authentication.
 class AuthService {
   /// Authenticates with an Odoo server using the provided credentials.
@@ -16,7 +18,7 @@ class AuthService {
     required String username,
     required String password,
   }) async {
-    final client = OdooClient(url);
+    final client = OdooClient(url, httpClient: OdooHttpClient());
     final session = await client.authenticate(database, username, password);
     return session;
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:mobo_rental/features/rental_orders/models/rental_order_item.dart';
 import 'package:mobo_rental/features/rental_orders/providers/rental_order_provider.dart';
+import 'package:mobo_rental/shared/widgets/toggles/mobo_checkbox.dart';
 import 'package:provider/provider.dart';
 
 class quoteBuilderHeading extends StatelessWidget {
@@ -38,8 +39,6 @@ class quoteBuilderContainer extends StatefulWidget {
 }
 
 class _quoteBuilderContainerState extends State<quoteBuilderContainer> {
-  bool isEditing = false;
-
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -48,18 +47,6 @@ class _quoteBuilderContainerState extends State<quoteBuilderContainer> {
       builder: (context, provider, child) {
         final quoteData = provider.quoteBuilderData;
         final headers = quoteData?.headers ?? [];
-        final footers = quoteData?.footers ?? [];
-        final lines = quoteData?.lines ?? [];
-
-        final activeBorderColor = Theme.of(context).colorScheme.primary;
-        final activeBgColor = Theme.of(
-          context,
-        ).colorScheme.primary.withAlpha(30);
-        final activeIconColor = Theme.of(context).colorScheme.primary;
-
-        final inactiveBorderColor = isDark ? Colors.grey[700]! : Colors.grey;
-        final inactiveBgColor = isDark ? Colors.grey[850]! : Colors.white;
-        final inactiveIconColor = isDark ? Colors.grey[400]! : Colors.grey;
 
         if (widget.order.isQuoteAvailable != true) {
           return Padding(
@@ -93,275 +80,89 @@ class _quoteBuilderContainerState extends State<quoteBuilderContainer> {
           );
         }
 
-        return Container(
-          margin: EdgeInsets.symmetric(vertical: 10, horizontal: 10),
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Quote Builder',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 18,
-                          color: isDark ? Colors.white : Colors.black,
+        return SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Heading band, then the grey rule running edge to edge across
+              // the card (events' formCardHeader).
+              Padding(
+                padding: const EdgeInsets.all(18),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Quote Builder',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                        color: isDark ? Colors.white : Colors.black,
+                      ),
+                    ),
+                    if (provider.savingQuote)
+                      SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Theme.of(context).colorScheme.primary,
                         ),
                       ),
-                      IconButton(
-                        onPressed: provider.savingQuote
-                            ? null
-                            : () async {
-                                if (isEditing) {
-                                  await provider.saveAllQuoteBuilderChanges(
-                                    context,
-                                    widget.order.id,
-                                  );
-                                  if (mounted) {
-                                    setState(() {
-                                      isEditing = false;
-                                    });
-                                  }
-                                } else {
-                                  setState(() {
-                                    isEditing = true;
-                                  });
-                                }
-                              },
-                        icon: provider.savingQuote
-                            ? SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Theme.of(context).colorScheme.primary,
-                                ),
-                              )
-                            : Icon(
-                                isEditing ? Icons.save : Icons.edit,
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                      ),
-                    ],
-                  ),
-
-                  SizedBox(height: widget.height * 0.02),
-                  quoteBuilderHeading(title: 'Headers'),
-                  SizedBox(height: widget.height * 0.01),
-
-                  if (headers.isNotEmpty)
-                    ...headers.map((doc) {
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10.0),
-                        child: InkWell(
-                          onTap: isEditing
-                              ? () {
-                                  provider.toggleDocumentSelection(
-                                    doc.id,
-                                    true,
-                                  );
-                                }
-                              : null,
-                          child: Container(
-                            padding: EdgeInsets.symmetric(
-                              vertical: 15,
-                              horizontal: 18,
-                            ),
-                            decoration: BoxDecoration(
-                              color: doc.isSelected
-                                  ? activeBgColor
-                                  : inactiveBgColor,
-                              border: Border.all(
-                                color: doc.isSelected
-                                    ? activeBorderColor
-                                    : inactiveBorderColor,
-                                width: doc.isSelected ? 1.5 : 1.0,
-                              ),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  doc.name,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: doc.isSelected
-                                        ? FontWeight.bold
-                                        : FontWeight.normal,
-                                    color: doc.isSelected
-                                        ? activeBorderColor
-                                        : (isDark
-                                              ? Colors.white
-                                              : Colors.black),
-                                  ),
-                                ),
-                                doc.isSelected
-                                    ? Icon(
-                                        Icons.check_circle,
-                                        color: activeIconColor,
-                                      )
-                                    : HugeIcon(
-                                        icon: HugeIcons.strokeRoundedAddCircle,
-                                        color: inactiveIconColor,
-                                      ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    }).toList()
-                  else
-                    NoDocumentState(),
-
-                  SizedBox(height: widget.height * 0.02),
-                  quoteBuilderHeading(title: 'Footers'),
-                  SizedBox(height: widget.height * 0.01),
-
-                  if (footers.isNotEmpty)
-                    ...footers.map((doc) {
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10.0),
-                        child: InkWell(
-                          onTap: isEditing
-                              ? () {
-                                  provider.toggleDocumentSelection(
-                                    doc.id,
-                                    false,
-                                  );
-                                }
-                              : null,
-                          child: Container(
-                            padding: EdgeInsets.symmetric(
-                              vertical: 15,
-                              horizontal: 18,
-                            ),
-                            decoration: BoxDecoration(
-                              color: doc.isSelected
-                                  ? activeBgColor
-                                  : inactiveBgColor,
-                              border: Border.all(
-                                color: doc.isSelected
-                                    ? activeBorderColor
-                                    : inactiveBorderColor,
-                                width: doc.isSelected ? 1.5 : 1.0,
-                              ),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  doc.name,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: doc.isSelected
-                                        ? FontWeight.bold
-                                        : FontWeight.normal,
-                                    color: doc.isSelected
-                                        ? activeBorderColor
-                                        : (isDark
-                                              ? Colors.white
-                                              : Colors.black),
-                                  ),
-                                ),
-                                doc.isSelected
-                                    ? Icon(
-                                        Icons.check_circle,
-                                        color: activeIconColor,
-                                      )
-                                    : HugeIcon(
-                                        icon: HugeIcons.strokeRoundedAddCircle,
-                                        color: inactiveIconColor,
-                                      ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    })
-                  else
-                    NoDocumentState(),
-
-                  SizedBox(height: widget.height * 0.02),
-                  quoteBuilderHeading(title: 'Product Document'),
-                  SizedBox(height: widget.height * 0.01),
-
-                  if (lines.isNotEmpty)
-                    ...lines.map((line) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          ...line.files.map(
-                            (file) => Padding(
-                              padding: const EdgeInsets.only(bottom: 8.0),
-                              child: InkWell(
-                                onTap: isEditing
-                                    ? () =>
-                                          provider.toggleLineDocumentSelection(
-                                            line.lineId,
-                                            file.id,
-                                          )
-                                    : null,
-                                child: Container(
-                                  padding: EdgeInsets.symmetric(
-                                    vertical: 12,
-                                    horizontal: 15,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: file.isSelected
-                                        ? activeBgColor
-                                        : inactiveBgColor,
-                                    border: Border.all(
-                                      color: file.isSelected
-                                          ? activeBorderColor
-                                          : inactiveBorderColor,
-                                      width: file.isSelected ? 1.5 : 1.0,
-                                    ),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          file.name,
-                                          style: TextStyle(
-                                            color: file.isSelected
-                                                ? activeBorderColor
-                                                : (isDark
-                                                      ? Colors.white
-                                                      : Colors.black),
-                                          ),
-                                        ),
-                                      ),
-                                      Icon(
-                                        file.isSelected
-                                            ? Icons.check_circle
-                                            : Icons.add_circle_outline,
-                                        color: file.isSelected
-                                            ? activeIconColor
-                                            : inactiveIconColor,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    }).toList()
-                  else
-                    NoDocumentState(),
-                ],
+                  ],
+                ),
               ),
-            ),
+              Divider(
+                height: 1,
+                color: isDark ? Colors.grey[700] : Colors.grey.shade200,
+              ),
+              Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    quoteBuilderHeading(title: 'Headers'),
+                    SizedBox(height: widget.height * 0.01),
+
+                    if (headers.isNotEmpty)
+                      ...headers.map((doc) {
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10.0),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  doc.name,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.bold,
+
+                                    color: isDark ? Colors.white : Colors.black,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              MoboCheckbox(
+                                value: doc.isSelected,
+                                onChanged: provider.savingQuote
+                                    ? null
+                                    : (_) => provider.toggleDocumentAndSave(
+                                        context,
+                                        widget.order.id,
+                                        doc.id,
+                                        true,
+                                      ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList()
+                    else
+                      NoDocumentState(),
+                  ],
+                ),
+              ),
+            ],
           ),
         );
       },

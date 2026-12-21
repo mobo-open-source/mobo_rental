@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
+import '../mobo/mobo_button.dart';
 
 /// Common, theme-aware popup dialog used across the app
 /// Supports: title, description, optional input field, 1-2 action buttons, and optional leading icon.
@@ -20,6 +21,9 @@ class CommonDialog extends StatelessWidget {
   final bool topIconCentered;
   // Optional custom body placed between the header and action buttons
   final Widget? body;
+  // Null keeps Material's default inset; a wide body (e.g. a table) can pass
+  // a smaller one to use more of a phone's width.
+  final EdgeInsets? insetPadding;
 
   const CommonDialog({
     super.key,
@@ -36,6 +40,7 @@ class CommonDialog extends StatelessWidget {
     this.destructivePrimary = false,
     this.topIconCentered = false,
     this.body,
+    this.insetPadding,
   });
 
   @override
@@ -44,14 +49,17 @@ class CommonDialog extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     final primary = theme.primaryColor;
 
-    final primaryBg =  primary;
+    final primaryBg = primary;
     final primaryFg = Colors.white;
 
     return Dialog(
+      insetPadding: insetPadding,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        // An even 24 on every side, as the other confirm dialogs: Material's
+        // own dialog spacing, which the logout confirmation shows.
+        padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -62,17 +70,13 @@ class CommonDialog extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color:  primary.withOpacity(0.08),
+                      color: primary.withOpacity(0.08),
                       borderRadius: BorderRadius.circular(30),
                       // border: Border.all(
                       //   color: (destructivePrimary ? Colors.red : primary).withOpacity(0.2),
                       // ),
                     ),
-                    child: HugeIcon(
-                 icon:     icon!,
-                      size: 26,
-                      color: destructivePrimary ? Colors.red : primary,
-                    ),
+                    child: HugeIcon(icon: icon!, size: 26, color: primary),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -106,10 +110,12 @@ class CommonDialog extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: (destructivePrimary ? Colors.red : primary).withOpacity(0.1),
+                        color: (destructivePrimary ? Colors.red : primary)
+                            .withOpacity(0.1),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: (destructivePrimary ? Colors.red : primary).withOpacity(0.2),
+                          color: (destructivePrimary ? Colors.red : primary)
+                              .withOpacity(0.2),
                         ),
                       ),
                       child: HugeIcon(
@@ -144,10 +150,7 @@ class CommonDialog extends StatelessWidget {
                 ),
               ],
             ],
-            if (body != null) ...[
-              const SizedBox(height: 12),
-              body!,
-            ],
+            if (body != null) ...[const SizedBox(height: 12), body!],
             if (showInput) ...[
               const SizedBox(height: 14),
               TextField(
@@ -157,7 +160,10 @@ class CommonDialog extends StatelessWidget {
                   hintText: inputHint ?? 'Placeholder',
                   filled: true,
                   fillColor: isDark ? Colors.grey[850] : Colors.grey[50],
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide(
@@ -171,48 +177,18 @@ class CommonDialog extends StatelessWidget {
                 ),
               ),
             ],
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                if (secondaryLabel != null && onSecondary != null) ...[
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: onSecondary,
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        side: BorderSide(
-                          color: isDark ? Colors.grey[600]! : Colors.grey[300]!,
-                        ),
-                        backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        textStyle: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      child: Text(
-                        secondaryLabel!,
-                        style: TextStyle(
-                          color: isDark ? Colors.grey[300] : Colors.black87,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: onPrimary,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primaryBg,
-                      foregroundColor: primaryFg,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      textStyle: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    child: Text(primaryLabel),
-                  ),
-                ),
-              ],
-            ),
+            const SizedBox(height: 24),
+            // One pair, drawn by the design system, so a dialog's buttons
+            // match the ones on every sheet and form.
+            if (secondaryLabel != null && onSecondary != null)
+              MoboButtonRow(
+                secondaryLabel: secondaryLabel!,
+                onSecondary: onSecondary,
+                primaryLabel: primaryLabel,
+                onPrimary: onPrimary,
+              )
+            else
+              MoboButton.filled(label: primaryLabel, onPressed: onPrimary),
           ],
         ),
       ),

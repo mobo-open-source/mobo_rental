@@ -192,7 +192,7 @@ class RuntimePermissionService {
         await _showPermissionDialog(
           context,
           'Camera Permission',
-          'Barcode scanning requires camera access. Please enable it in settings.',
+          'Taking a photo requires camera access. Please enable it in settings.',
         );
       }
       return false;

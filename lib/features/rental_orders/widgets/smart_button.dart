@@ -29,8 +29,14 @@ class SmartButton extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final items = <PopupMenuEntry<RentalSmartAction>>[];
 
-    // 1. QUOTATION (Draft)
-    if (state == 'draft') {
+    // 1. QUOTATION — draft, and 'sent' once it has been emailed.
+    //
+    // Odoo's RENTAL_STATUS is draft / sent / pickup / return / returned /
+    // cancel, and 'sent' was missing here: a quotation that had been emailed
+    // matched no branch, so the menu was built empty and tapping it did
+    // nothing. A sent quotation can still be confirmed or cancelled, so it
+    // offers exactly what a draft does.
+    if (state == 'draft' || state == 'sent') {
       items.add(
         _item(
           context,
@@ -269,6 +275,27 @@ class SmartButton extends StatelessWidget {
       );
     }
 
+    // An unrecognised state would otherwise render a button that opens an
+    // empty menu — indistinguishable from a broken tap. Better to not offer
+    // the control at all.
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    // Cancel is the destructive action: it goes last, below the share and
+    // print entries, however the state-specific lists above order it.
+    final cancelItems = items
+        .where(
+          (i) =>
+              i is PopupMenuItem<RentalSmartAction> &&
+              i.value == RentalSmartAction.cancelOrder,
+        )
+        .toList();
+    items.removeWhere(
+      (i) =>
+          i is PopupMenuItem<RentalSmartAction> &&
+          i.value == RentalSmartAction.cancelOrder,
+    );
+    items.addAll(cancelItems);
+
     final mediaQuery = MediaQuery.of(context);
     final width = mediaQuery.size.width;
 
@@ -290,7 +317,9 @@ class SmartButton extends StatelessWidget {
         ),
         child: Icon(
           Icons.more_vert,
-          color: isDark ? Colors.white : Colors.black,
+          // Billing's invoice-detail menu icon: 20px, soft grey.
+          size: 20,
+          color: isDark ? Colors.grey[400] : Colors.grey[600],
         ),
       ),
     );
@@ -304,18 +333,33 @@ class SmartButton extends StatelessWidget {
     String label, {
     bool isDeletable = false,
   }) {
-    final Color textColor = isDeletable
-        ? Colors.red
-        : (isDark ? Colors.white : Colors.black);
+    // Billing's invoice menu: 20px icons in soft grey, 15px medium text, a
+    // 12px gap; delete in the status red (#EF4444).
+    const red = Color(0xFFEF4444);
+    final bool destructive =
+        isDeletable || value == RentalSmartAction.cancelOrder;
+    final Color iconColor = destructive
+        ? red
+        : (isDark ? Colors.grey[300]! : Colors.grey[800]!);
+    final Color textColor = destructive
+        ? red
+        : (isDark ? Colors.white : Colors.black87);
 
     return PopupMenuItem<RentalSmartAction>(
       value: value,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       child: Row(
         children: [
-          HugeIcon(icon: icon, color: isDeletable ? Colors.red : textColor),
-          const SizedBox(width: 14),
-          Text(label, style: TextStyle(fontSize: 15, color: textColor)),
+          HugeIcon(icon: icon, size: 20, color: iconColor),
+          const SizedBox(width: 12),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w500,
+              color: textColor,
+            ),
+          ),
         ],
       ),
     );

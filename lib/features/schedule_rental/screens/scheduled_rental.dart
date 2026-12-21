@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:intl/intl.dart';
+import 'package:mobo_rental/shared/widgets/mobo/mobo_list_empty_state.dart';
 import 'package:mobo_rental/Core/Widgets/common/text_styles.dart';
 import 'package:mobo_rental/features/dashboard/providers/user_provider.dart';
 import 'package:mobo_rental/features/products/widgets/permission_error_view.dart';
@@ -38,90 +39,58 @@ class _ScheduledRentalState extends State<ScheduledRental> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final mediaQuery = MediaQuery.of(context);
-    final height = mediaQuery.size.height;
 
     return Scaffold(
       body: Consumer<RentalScheduleProvider>(
         builder: (context, provider, _) {
-          if (provider.error != null) {
-            final errorTitle =
-                provider.error!.toLowerCase().contains('permission')
-                ? 'Access Error'
-                : 'Something went wrong';
-
-            return RefreshIndicator(
-              onRefresh: () async {
-                await provider.fetchRentalSchedule(context);
-              },
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                children: [
-                  EmptyState(
-                    title: errorTitle,
-                    subtitle:
-                    'Server side is not responding please check',
-                    lottieAsset: 'assets/lotties/Error 404.json',
-                    onAction: () async {
-                      await provider.fetchRentalSchedule(context);
-                    },
-                    actionLabel: 'Retry',
-                  ),
-                ],
-              ),
-            );
-          }
           final grouped = provider.groupedByProduct.entries.toList();
           return Column(
             children: [
-              Container(
-                margin: const EdgeInsets.fromLTRB(15, 10, 15, 5),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  color: isDark
-                      ? Colors.grey[850]
-                      : Theme.of(context).colorScheme.secondary,
-                ),
+              // Always visible, in every state: it is how the user moves
+              // between months, and hiding it on an error or an empty month
+              // strands them there with no way back.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
                 child: _monthHeader(context, provider, isDark),
               ),
+              // Loading, then error, then empty, then the list — the same
+              // order the orders, products and customers screens use.
               if (provider.loading)
-                SheduledRentalShimmer(isdark: isDark)
-              else if (grouped.isEmpty)
+                Expanded(child: SheduledRentalShimmer(isdark: isDark))
+              else if (provider.error != null)
                 Expanded(
                   child: RefreshIndicator(
                     onRefresh: _refreshSchedule,
                     child: ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       children: [
-                        SizedBox(
-                          height: height * 0.6,
-                          child: Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                HugeIcon(
-                                  icon: HugeIcons.strokeRoundedCalendar02,
-                                  size: 60,
-                                  color: isDark
-                                      ? Colors.grey[500]
-                                      : Colors.grey.shade400,
-                                ),
-                                const SizedBox(height: 16),
-                                Text(
-                                  "No schedules for this month",
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    color: isDark
-                                        ? Colors.grey[400]
-                                        : Colors.grey.shade600,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                        EmptyState(
+                          title:
+                              provider.error!.toLowerCase().contains(
+                                'permission',
+                              )
+                              ? 'Access Error'
+                              : 'Something Went Wrong!',
+                          subtitle:
+                              'Server side is not responding please check',
+                          lottieAsset: 'assets/lotties/Error 404.json',
+                          onAction: () async {
+                            await provider.fetchRentalSchedule(context);
+                          },
+                          actionLabel: 'Retry',
                         ),
                       ],
+                    ),
+                  ),
+                )
+              else if (grouped.isEmpty)
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: _refreshSchedule,
+                    child: MoboListEmptyState(
+                      entityPlural: 'Schedules',
+                      isFiltered: false,
+                      onRetry: _refreshSchedule,
                     ),
                   ),
                 )
@@ -159,27 +128,45 @@ class _ScheduledRentalState extends State<ScheduledRental> {
                             child: Container(
                               margin: const EdgeInsets.symmetric(
                                 horizontal: 16,
-                                vertical: 5,
+                                vertical: 8,
                               ),
+                              // The events group card: 12px radius, soft wide
+                              // shadow.
                               decoration: BoxDecoration(
                                 color: isDark ? Colors.grey[850] : Colors.white,
-                                borderRadius: BorderRadius.circular(14),
+                                borderRadius: BorderRadius.circular(12),
                                 boxShadow: isDark
                                     ? []
                                     : [
                                         BoxShadow(
-                                          offset: const Offset(0, 3),
-                                          blurRadius: 8,
-                                          color: Colors.black.withAlpha(25),
+                                          offset: const Offset(0, 6),
+                                          blurRadius: 16,
+                                          spreadRadius: 2,
+                                          color: Colors.black.withValues(
+                                            alpha: 0.08,
+                                          ),
                                         ),
                                       ],
                               ),
                               child: ExpansionTile(
+                                // No pressed/expanded tint over the heading.
+                                // 16 at the sides; the tile's own 72px minimum
+                                // (with a subtitle) sets the height, so the
+                                // heading has equal space above and below.
+                                tilePadding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
+                                // Black chevron (white in dark mode) instead of
+                                // the theme's brand red.
+                                iconColor: isDark ? Colors.white : Colors.black,
+                                collapsedIconColor: isDark
+                                    ? Colors.white
+                                    : Colors.black,
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
                                 collapsedShape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
                                 leading: ClipRRect(
                                   borderRadius: BorderRadius.circular(16),
@@ -209,9 +196,11 @@ class _ScheduledRentalState extends State<ScheduledRental> {
                                 collapsedBackgroundColor: Colors.transparent,
                                 title: Text(
                                   productName,
+                                  // Black, as the group headings are on the
+                                  // events dashboard.
                                   style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 14,
                                     color: isDark
                                         ? Colors.white
                                         : Colors.black87,
@@ -226,12 +215,37 @@ class _ScheduledRentalState extends State<ScheduledRental> {
                                     fontSize: 14,
                                   ),
                                 ),
-                                childrenPadding: const EdgeInsets.only(
-                                  bottom: 10,
-                                ),
-                                children: entry.value
-                                    .map((item) => _rentalTile(item, isDark))
-                                    .toList(),
+                                childrenPadding: EdgeInsets.zero,
+                                children: [
+                                  // The grey rule under the heading, edge to
+                                  // edge.
+                                  Divider(
+                                    height: 1,
+                                    thickness: 1,
+                                    color: isDark
+                                        ? Colors.grey[700]
+                                        : Colors.grey.shade200,
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      16,
+                                      16,
+                                      6,
+                                    ),
+                                    child: Column(
+                                      children: entry.value
+                                          .map(
+                                            (item) => _rentalTile(
+                                              context,
+                                              item,
+                                              isDark,
+                                            ),
+                                          )
+                                          .toList(),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           );
@@ -252,115 +266,90 @@ class _ScheduledRentalState extends State<ScheduledRental> {
     RentalScheduleProvider provider,
     bool isdark,
   ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        boxShadow: isdark
-            ? [
-                BoxShadow(
-                  offset: const Offset(0, 2),
-                  blurRadius: 6,
-                  spreadRadius: 1,
-                  color: Colors.black.withAlpha(120),
-                ),
-              ]
-            : [
-                BoxShadow(
-                  offset: const Offset(1, 2),
-                  blurRadius: 5,
-                  spreadRadius: 5,
-                  color: Colors.grey.shade200,
-                ),
-              ],
+    final primary = Theme.of(context).primaryColor;
+
+    // Three separate pieces, as in the helpdesk/billing month switcher: a
+    // brand-coloured arrow button each side of a brand-coloured month pill.
+    Widget arrow(IconData icon, int delta) {
+      return Material(
+        color: primary,
         borderRadius: BorderRadius.circular(10),
-        color: isdark
-            ? Colors.grey[850]
-            : Theme.of(context).colorScheme.secondary,
-        border: Border(
-          bottom: BorderSide(
-            color: isdark ? Colors.grey[800]! : Colors.grey.shade300,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () {
+            provider.changeMonth(
+              DateTime(
+                provider.selectedMonth.year,
+                provider.selectedMonth.month + delta,
+              ),
+              context,
+            );
+          },
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Icon(icon, color: Colors.white, size: 24),
           ),
         ),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          IconButton(
-            icon: Icon(
-              Icons.chevron_left,
-              color: isdark ? Colors.white : Colors.black,
+      );
+    }
+
+    return Row(
+      children: [
+        arrow(Icons.chevron_left, -1),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Container(
+            height: 48,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: primary,
+              borderRadius: BorderRadius.circular(10),
             ),
-            onPressed: () {
-              provider.changeMonth(
-                DateTime(
-                  provider.selectedMonth.year,
-                  provider.selectedMonth.month - 1,
-                ),
-                context,
-              );
-            },
-          ),
-          Text(
-            DateFormat.yMMMM().format(provider.selectedMonth),
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: isdark ? Colors.white : Colors.black,
+            child: Text(
+              DateFormat.yMMMM().format(provider.selectedMonth),
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
             ),
           ),
-          IconButton(
-            icon: Icon(
-              Icons.chevron_right,
-              color: isdark ? Colors.white : Colors.black,
-            ),
-            onPressed: () {
-              provider.changeMonth(
-                DateTime(
-                  provider.selectedMonth.year,
-                  provider.selectedMonth.month + 1,
-                ),
-                context,
-              );
-            },
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(width: 8),
+        arrow(Icons.chevron_right, 1),
+      ],
     );
   }
 
-  Widget _rentalTile(RentalScheduleItem item, bool isdark) {
-    Color bg;
-    Color textColor;
-
-    switch (item.status) {
-      case RentalScheduleStatus.warning:
-        bg = isdark
-            ? Colors.orange.shade900.withAlpha(40)
-            : Colors.orange.shade50;
-        textColor = isdark ? Colors.orange.shade300 : Colors.orange.shade900;
-        break;
-      case RentalScheduleStatus.info:
-        bg = isdark
-            ? Colors.green.shade900.withAlpha(40)
-            : Colors.green.shade50;
-        textColor = isdark ? Colors.green.shade300 : Colors.green.shade900;
-        break;
-      case RentalScheduleStatus.normal:
-        bg = isdark ? Colors.blue.shade900.withAlpha(40) : Colors.blue.shade50;
-        textColor = isdark ? Colors.blue.shade300 : Colors.blue.shade900;
-        break;
-    }
+  Widget _rentalTile(
+    BuildContext context,
+    RentalScheduleItem item,
+    bool isdark,
+  ) {
+    // White (dark grey in dark mode) for every status.
+    final Color bg = isdark ? Colors.grey[850]! : Colors.white;
+    // Black (white in dark mode) for every status.
+    final Color textColor = isdark ? Colors.white : Colors.black;
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isdark ? Colors.grey[700]! : Colors.grey.withAlpha(100),
-          width: 1,
+          color: isdark ? Colors.grey[700]! : Colors.grey[200]!,
+          width: 0.5,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF000000).withValues(alpha: 0.05),
+            offset: const Offset(0, 6),
+            blurRadius: 16,
+            spreadRadius: 2,
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -368,16 +357,18 @@ class _ScheduledRentalState extends State<ScheduledRental> {
           Text(
             '${item.customerName}, ${item.orderName}',
             style: TextStyle(
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w600,
               fontSize: 14,
-              color: textColor,
+              // Heading in the brand colour.
+              color: Theme.of(context).primaryColor,
             ),
           ),
           const SizedBox(height: 4),
           Row(
             children: [
-              Icon(
-                Icons.calendar_today,
+              // The stroke calendar used on the product's rentals badge.
+              HugeIcon(
+                icon: HugeIcons.strokeRoundedCalendar03,
                 size: 14,
                 color: textColor.withAlpha(190),
               ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobo_rental/shared/design/mobo_tokens.dart';
 
 class ProductConteiner extends StatelessWidget {
   final String price;
@@ -33,21 +34,12 @@ class ProductConteiner extends StatelessWidget {
         decoration: BoxDecoration(
           // 2. Adaptive Background Color
           color: isDark ? Colors.grey[850] : Colors.white,
-          borderRadius: BorderRadius.circular(15),
+          borderRadius: BorderRadius.circular(12),
           // 3. Adaptive Border Color
           border: Border.all(
             color: isDark ? Colors.grey[800]! : Colors.grey.shade200,
           ),
-          boxShadow: [
-            BoxShadow(
-              offset: const Offset(0, 4),
-              blurRadius: 10,
-              // 4. Subtler shadow for dark mode
-              color: isDark
-                  ? Colors.black.withOpacity(0.2)
-                  : Colors.black.withOpacity(0.05),
-            ),
-          ],
+          boxShadow: isDark ? const [] : MoboShadows.faded,
         ),
         padding: const EdgeInsets.all(16),
         child: Column(

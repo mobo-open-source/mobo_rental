@@ -7,7 +7,7 @@ mixin DataLossWarningMixin<T extends StatefulWidget> on State<T> {
   String get dataLossTitle => 'Unsaved Changes';
 
   String get dataLossMessage =>
-      'You have unsaved changes that will be lost if you leave this page. Are you sure you want to continue?';
+      'Your changes will be lost if you leave.';
 
   String get confirmButtonText => 'Leave';
 

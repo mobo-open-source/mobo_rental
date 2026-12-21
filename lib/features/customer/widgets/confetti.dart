@@ -324,9 +324,6 @@ class _UniversalConfettiDialogState extends State<UniversalConfettiDialog> {
                               foregroundColor: colorScheme.onPrimary,
                               elevation: 0,
                               shadowColor: Colors.transparent,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12.0),
-                              ),
                             ).copyWith(
                               overlayColor: MaterialStateProperty.all(
                                 colorScheme.onPrimary.withOpacity(0.08),

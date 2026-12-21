@@ -11,7 +11,8 @@ class ConfirmDiscardDialog extends StatelessWidget {
   const ConfirmDiscardDialog({
     super.key,
     this.title = 'Discard Changes?',
-    this.message = 'You have unsaved changes that will be lost. Are you sure you want to discard them?',
+    this.message =
+        'You have unsaved changes that will be lost. Are you sure you want to discard them?',
     this.cancelLabel = 'Stay',
     this.discardLabel = 'Leave',
   });
@@ -31,9 +32,11 @@ class ConfirmDiscardDialog extends StatelessWidget {
     );
   }
 
-  static Future<bool?> show(BuildContext context, {
+  static Future<bool?> show(
+    BuildContext context, {
     String title = 'Discard Changes?',
-    String message = 'You have unsaved changes that will be lost. Are you sure you want to discard them?',
+    String message =
+        'You have unsaved changes that will be lost. Are you sure you want to discard them?',
     String cancelLabel = 'Stay',
     String discardLabel = 'Leave',
   }) {

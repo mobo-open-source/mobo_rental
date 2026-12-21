@@ -5,9 +5,19 @@ import 'package:mobo_rental/features/customer/screens/customer_screen.dart';
 import 'package:mobo_rental/features/customer/providers/customer_provider.dart';
 import 'package:mobo_rental/features/products/provider/product_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mobo_rental/shared/search/mobo_search_catalog.dart';
 
 // Mock CustomerProvider
 class MockCustomerProvider extends ChangeNotifier implements CustomerProvider {
+  @override
+  Set<String> get selectedFilterIds => {};
+  @override
+  List<MoboSearchFilter> get availableFilters => const [];
+  @override
+  List<MoboGroupByOption> get availableGroupBys => const [];
+  @override
+  void setFilters(Set<String> filterIds, {DateTime? from, DateTime? to}) {}
+
   bool isLoading = false;
   List<dynamic> customers = [];
   String? error;
@@ -284,7 +294,8 @@ void main() {
 
     expect(find.byType(Scaffold), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsOneWidget);
-    expect(find.text('Search customers...'), findsOneWidget);
+    // MoboSearchFilterBar builds its hint from the list's name.
+    expect(find.text('Search by customer'), findsOneWidget);
   });
 
   testWidgets('CustomersScreen shows empty state when no customers', (WidgetTester tester) async {
@@ -295,7 +306,10 @@ void main() {
     await tester.pumpWidget(createWidgetUnderTest(mockCustomerProvider, mockProductProvider));
     await tester.pump();
 
-    expect(find.text('Something Went Wrong!'), findsOneWidget); // EmptyState title
+    // An empty list is not a failure: with no filters and no search, this is
+    // an account with no customers yet, not a server that fell over.
+    expect(find.text('No Customers Found'), findsOneWidget);
+    expect(find.text('Something Went Wrong!'), findsNothing);
   });
 
   testWidgets('CustomersScreen shows customers list', (WidgetTester tester) async {

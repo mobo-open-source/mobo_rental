@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:hugeicons/hugeicons.dart';
+import 'package:mobo_rental/Core/services/device_user_agent.dart';
 import 'package:mobo_rental/Core/services/odoo_session_manager.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
@@ -29,7 +30,11 @@ class SalePdfService {
 
     final response = await http.get(
       requestUrl,
-      headers: {'Cookie': 'session_id=$sessionId', 'Accept': 'application/pdf'},
+      headers: {
+        'Cookie': 'session_id=$sessionId',
+        'Accept': 'application/pdf',
+        'User-Agent': DeviceUserAgent.value,
+      },
     );
 
     if (response.statusCode == 200 &&
@@ -58,10 +63,13 @@ enum SalePdfType { quotation, order }
 String getSaleReportName(SalePdfType reportType) {
   switch (reportType) {
     case SalePdfType.quotation:
-      return 'sale.report_saleorder';
-
+    // `sale.report_saleorder_raw` is the same document, but only a QWeb
+    // template, not a report action. Odoo 19 happened to render it anyway; 20
+    // refuses ("expected ir.actions.report") and answers HTTP 500. The real
+    // report titles itself "Quotation" or "Order" from the order's state, so
+    // one name serves both on every release.
     case SalePdfType.order:
-      return 'sale.report_saleorder_raw';
+      return 'sale.report_saleorder';
   }
 }
 

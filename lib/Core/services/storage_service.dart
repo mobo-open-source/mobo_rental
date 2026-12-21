@@ -10,7 +10,6 @@ class StorageService {
   /// Persists a core Odoo session object to shared preferences.
   Future<void> saveSession(OdooSession session) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('sessionId', session.id);
     await prefs.setInt('userId', session.userId);
     await prefs.setInt('partnerId', session.partnerId);
     await prefs.setString('userLogin', session.userLogin);
@@ -28,13 +27,11 @@ class StorageService {
     required bool isLoggedIn,
     required String database,
     required String url,
-    required String password,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('isLoggedIn', isLoggedIn);
     await prefs.setString('dbName', database);
     await prefs.setString('uri', url);
-    await prefs.setString('password', password);
   }
 
   /// Retrieves the persisted login status and credentials.
@@ -45,7 +42,6 @@ class StorageService {
       'logoutAction': prefs.getBool('logoutAction') ?? false,
       'dbName': prefs.getString('dbName') ?? '',
       'uri': prefs.getString('uri') ?? '',
-      'password': prefs.getString('password') ?? '',
     };
   }
 

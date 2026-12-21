@@ -43,3 +43,23 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Security and Sensitive Files
+*.jks
+*.keystore
+*.jks
+*.p12
+*.pem
+key.properties
+.env
+.env.*
+upload-keystore.jks
+google-services.json
+GoogleService-Info.plist
+
+# Local developer settings
+.vscode/
+.idea/
+*.iml
+*.iws
+*.ipr

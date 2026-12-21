@@ -28,12 +28,11 @@ class floatingActionText extends StatelessWidget {
 }
 
 Widget ordersFab(BuildContext context) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
 
   return SpeedDial(
     activeChild: HugeIcon(
       icon: HugeIcons.strokeRoundedCancel01,
-      color: isDark ? Colors.black : Colors.white,
+      color: Colors.white,
     ),
     onOpen: () {
       Provider.of<CreateRentalProvider>(
@@ -49,12 +48,10 @@ Widget ordersFab(BuildContext context) {
         MaterialPageRoute(builder: (_) => CreateRentalOrder()),
       );
     },
-    backgroundColor: isDark ? Colors.white : Theme.of(context).primaryColor,
-    foregroundColor: isDark ? Colors.black : Colors.white,
-    activeBackgroundColor: isDark
-        ? Colors.white
-        : Theme.of(context).primaryColor,
-    activeForegroundColor: isDark ? Colors.black : Colors.white,
+    backgroundColor: Theme.of(context).primaryColor,
+    foregroundColor: Colors.white,
+    activeBackgroundColor: Theme.of(context).primaryColor,
+    activeForegroundColor: Colors.white,
     overlayColor: Colors.black,
     overlayOpacity: 0.12,
     elevation: 8.0,
@@ -62,9 +59,6 @@ Widget ordersFab(BuildContext context) {
     direction: SpeedDialDirection.up,
     spacing: 12,
     spaceBetweenChildren: 12,
-    child: HugeIcon(
-      icon: HugeIcons.strokeRoundedFileAdd,
-      color: isDark ? Colors.black : Colors.white,
-    ),
+    child: HugeIcon(icon: HugeIcons.strokeRoundedFileAdd, color: Colors.white),
   );
 }

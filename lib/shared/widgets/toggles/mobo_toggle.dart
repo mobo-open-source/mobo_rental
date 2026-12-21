@@ -20,22 +20,22 @@ class MoboToggle extends StatelessWidget {
           duration: const Duration(milliseconds: 250),
           curve: Curves.easeInOut,
           width: 56,
-          height: 32,
+          height: isDark ? 32 : 30,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(isDark ? 16 : 15),
+            // Dark follows the billing app's switch: a see-through track with
+            // a grey outline when off, a solid outline when on.
             color: value
                 ? AppTheme.primaryColor
-                : (isDark
-                      ? Colors.transparent
-                      : AppTheme.primaryColor.withOpacity(0.06)),
-            border: Border.all(
-              color: value
-                  ? AppTheme.primaryColor
-                  : (isDark
-                        ? Colors.grey[400]!
-                        : AppTheme.primaryColor.withOpacity(1)),
-              width: 2,
-            ),
+                : (isDark ? Colors.transparent : Colors.white),
+            border: isDark
+                ? Border.all(
+                    color: value ? AppTheme.primaryColor : Colors.grey[400]!,
+                    width: 2,
+                  )
+                : (value
+                      ? null
+                      : Border.all(color: AppTheme.primaryColor, width: 1.5)),
           ),
           child: AnimatedAlign(
             duration: const Duration(milliseconds: 250),
@@ -46,7 +46,7 @@ class MoboToggle extends StatelessWidget {
               curve: Curves.easeInOut,
               width: 24,
               height: 24,
-              margin: const EdgeInsets.all(3),
+              margin: EdgeInsets.all(isDark ? 3 : 2),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: value ? Colors.white : AppTheme.primaryColor,

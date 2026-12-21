@@ -14,8 +14,18 @@ import 'package:mobo_rental/features/rental_orders/models/rental_order_item.dart
 import 'package:mobo_rental/features/dashboard/models/todays_pickup_model.dart';
 import 'package:mobo_rental/features/dashboard/models/todya_dropoff_moder.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mobo_rental/shared/search/mobo_search_catalog.dart';
 
 class MockCustomerProvider extends ChangeNotifier implements CustomerProvider {
+  @override
+  Set<String> get selectedFilterIds => {};
+  @override
+  List<MoboSearchFilter> get availableFilters => const [];
+  @override
+  List<MoboGroupByOption> get availableGroupBys => const [];
+  @override
+  void setFilters(Set<String> filterIds, {DateTime? from, DateTime? to}) {}
+
   @override bool get isAdmin => true;
   @override bool get canViewCustomerDetails => true;
   @override bool get permissionsLoaded => true;

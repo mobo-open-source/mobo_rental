@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:intl/intl.dart';
 import 'package:loading_animation_widget/loading_animation_widget.dart';
+import 'package:mobo_rental/shared/widgets/loaders/detail_skeleton.dart';
 import 'package:mobo_rental/Core/Widgets/common/alert_dialog.dart';
 import 'package:mobo_rental/Core/Widgets/common/icons.dart';
 import 'package:mobo_rental/Core/Widgets/common/loading_dialog.dart';
@@ -15,9 +16,11 @@ import 'package:mobo_rental/features/rental_orders/widgets/orde_line.dart';
 import 'package:mobo_rental/features/rental_orders/widgets/other_info.dart';
 import 'package:mobo_rental/features/rental_orders/widgets/quoute_builder_widget.dart';
 import 'package:mobo_rental/features/rental_orders/widgets/signature_tab.dart';
+import 'package:mobo_rental/shared/widgets/dialogs/common_dialog.dart';
+import 'package:mobo_rental/features/rental_orders/models/rental_order_item.dart';
 import 'package:mobo_rental/features/rental_orders/widgets/smart_button.dart';
 import 'package:provider/provider.dart';
-import 'package:shimmer/shimmer.dart';
+import 'package:mobo_rental/shared/search/rental_order_search_catalog.dart';
 
 class ViewRentalOrder extends StatefulWidget {
   final int orderID;
@@ -33,17 +36,58 @@ class ViewRentalOrder extends StatefulWidget {
 }
 
 class _ViewRentalOrderState extends State<ViewRentalOrder>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late TabController _tabController;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    // 3 is the minimum — Order Lines, Other Info, Signature — Quote Builder
+    // is added once the order is loaded and says it has one. The tab row is
+    // not built before that, so this value is never actually seen.
+    _tabController = TabController(length: 3, vsync: this);
 
     final provider = Provider.of<RentalOrderProvider>(context, listen: false);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       provider.fetchOrderById(context, widget.orderID);
+    });
+  }
+
+  /// Swaps in a same-vsync controller of the right length when the number of
+  /// tabs changes — which happens exactly once, the first time an order's
+  /// `isQuoteAvailable` is known. A stale index is clamped rather than lost.
+  void _ensureTabController(int length) {
+    if (_tabController.length == length) return;
+    final index = _tabController.index.clamp(0, length - 1);
+    final old = _tabController;
+    _tabController = TabController(
+      length: length,
+      vsync: this,
+      initialIndex: index,
+    );
+    old.dispose();
+  }
+
+  /// One key per tab chip, so the chip row can be scrolled to a given chip.
+  final Map<int, GlobalKey> _chipKeys = {};
+
+  GlobalKey _chipKey(int index) => _chipKeys.putIfAbsent(index, GlobalKey.new);
+
+  /// Scrolls the chip row so the chip after [index] — the next one to the
+  /// right, if there is one — comes into view, as tapping the last visible
+  /// chip is a sign the user is heading that way. Only as far as needed: a
+  /// chip that is already fully visible does not move the row.
+  void _revealNextChip(int index) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final next = _chipKeys[index + 1]?.currentContext;
+      final target = next ?? _chipKeys[index]?.currentContext;
+      if (target == null || !target.mounted) return;
+      Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
     });
   }
 
@@ -60,40 +104,73 @@ class _ViewRentalOrderState extends State<ViewRentalOrder>
     super.dispose();
   }
 
+  final GlobalKey _viewKey = GlobalKey();
+  final GlobalKey _contentKey = GlobalKey();
+  final GlobalKey _boxKey = GlobalKey();
+
+  /// Height for the tabs box so that, with the page scrolled to the top, it
+  /// ends exactly 24px above the totals bar — the same 24 as between the tab
+  /// chips and the box. The totals bar is the scaffold's bottomNavigationBar, so
+  /// the page above it is exactly the visible area and no screen coordinates
+  /// are needed. Null until measured.
+  double? _boxHeight;
+
+  void _measureBar() {
+    if (!mounted) return;
+    final viewBox = _viewKey.currentContext?.findRenderObject();
+    final contentBox = _contentKey.currentContext?.findRenderObject();
+    final boxBox = _boxKey.currentContext?.findRenderObject();
+    if (viewBox is! RenderBox ||
+        contentBox is! RenderBox ||
+        boxBox is! RenderBox ||
+        !viewBox.hasSize ||
+        !boxBox.attached) {
+      return;
+    }
+
+    // Where the box starts inside the scrolled content (so how far the page is
+    // scrolled does not matter), and the room the page has down to the bar.
+    final top = boxBox.localToGlobal(Offset.zero, ancestor: contentBox).dy;
+    final available = viewBox.size.height - top - 24;
+
+    if (available > 200 &&
+        (_boxHeight == null || (available - _boxHeight!).abs() > 0.5)) {
+      setState(() => _boxHeight = available);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final mediaQuery = MediaQuery.of(context);
     final height = mediaQuery.size.height;
+    // A Scaffold lifts its bottomSheet above the keyboard, so the totals bar
+    // would sit on top of the field being typed into — the signature's
+    // "Signed By" — and leave a sliver of screen to type in.
+    final keyboardOpen = mediaQuery.viewInsets.bottom > 0;
 
-    return Consumer<RentalOrderProvider >(
-      builder: (context, provider,  _) {
+    return Consumer<RentalOrderProvider>(
+      builder: (context, provider, _) {
+        // Here, not in State.build: when the order finishes loading only this
+        // builder runs again (State.build does not), and that is the frame in
+        // which the box first exists to be measured.
+        WidgetsBinding.instance.addPostFrameCallback((_) => _measureBar());
         if (provider.isViewOrderLoading) {
           return Scaffold(
             appBar: CustomAppBar(title: 'Rental Order'),
             body: SingleChildScrollView(
               child: Padding(
                 padding: const EdgeInsets.all(16),
-                child: Shimmer.fromColors(
-                  baseColor: isDark
-                      ? const Color(0xFF2A2A2A)
-                      : Colors.grey[300]!,
-                  highlightColor: isDark
-                      ? const Color(0xFF3A3A3A)
-                      : Colors.grey[100]!,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildShimmerCard(height: 180, isDark: isDark),
-                      const SizedBox(height: 20),
-                      _buildShimmerCard(height: 180, isDark: isDark),
-                      const SizedBox(height: 20),
-                      _buildShimmerCard(height: 300, isDark: isDark),
-                      const SizedBox(height: 20),
-                      _buildShimmerCard(height: 180, isDark: isDark),
-                    ],
-                  ),
+                // The same one-shimmer skeleton as the product and customer
+                // detail pages.
+                child: const DetailSkeleton(
+                  cards: [
+                    SkeletonCard(180, radius: 16, gapAfter: 20),
+                    SkeletonCard(180, radius: 16, gapAfter: 20),
+                    SkeletonCard(300, radius: 16, gapAfter: 20),
+                    SkeletonCard(180, radius: 16),
+                  ],
                 ),
               ),
             ),
@@ -106,6 +183,10 @@ class _ViewRentalOrderState extends State<ViewRentalOrder>
         }
 
         final order = provider.selectedOrder!;
+        // Not offered at all when the order has none — rather than a tab
+        // that opens on an explanation of why it is empty.
+        final showQuoteBuilder = order.isQuoteAvailable == true;
+        _ensureTabController(showQuoteBuilder ? 4 : 3);
         double totalTax = 0.0;
         for (var line in provider.fetchOrderline) {
           totalTax += line.taxAmount;
@@ -130,59 +211,35 @@ class _ViewRentalOrderState extends State<ViewRentalOrder>
                 : Theme.of(context).colorScheme.secondary,
             title: 'Rental Order',
             actions: [
-              provider.selectedOrder!.deliveryCount == 0
-                  ? const SizedBox.shrink()
-                  : Badge(
-                      offset: const Offset(-5, 5),
-                      label: Text(
-                        provider.selectedOrder!.deliveryCount.toString(),
-                      ),
-                      child: IconButton(
-                        onPressed: () {},
-                        icon: HugeIcon(
-                          icon: HugeIcons.strokeRoundedContainerTruck01,
-                          color: isDark ? Colors.white : Colors.black,
-                        ),
-                      ),
-                    ),
-              provider.selectedOrder!.invoiceCount == 0
-                  ? const SizedBox.shrink()
-                  : Badge(
-                      offset: const Offset(-5, 5),
-                      label: Text(
-                        provider.selectedOrder!.invoiceCount.toString(),
-                      ),
-                      child: IconButton(
-                        onPressed: () {},
-                        icon: HugeIcon(
-                          icon: HugeIcons.strokeRoundedInvoice03,
-                          color: isDark ? Colors.white : Colors.black,
-                        ),
-                      ),
-                    ),
-              IconButton(
-                onPressed: () {
-                  final createProvider = context.read<CreateRentalProvider>();
-                  final viewProvider = context.read<RentalOrderProvider>();
+              // Quotations only. A confirmed order is locked by Odoo — its
+              // lines cannot be removed at all — and a cancelled one is not
+              // something to carry on editing, so the action is not offered
+              // rather than offered and then refused.
+              if (order.isEditable)
+                IconButton(
+                  tooltip: 'Edit quotation',
+                  onPressed: () {
+                    final createProvider = context.read<CreateRentalProvider>();
+                    final viewProvider = context.read<RentalOrderProvider>();
 
-                  createProvider.loadFromExistingOrder(
-                    context: context,
-                    order: viewProvider.selectedOrder!,
-                    orderLines: viewProvider.fetchOrderline,
-                  );
+                    createProvider.loadFromExistingOrder(
+                      context: context,
+                      order: viewProvider.selectedOrder!,
+                      orderLines: viewProvider.fetchOrderline,
+                    );
 
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const CreateRentalOrder(),
-                    ),
-                  );
-                },
-                icon: HugeIcon(
-                  icon: HugeIcons.strokeRoundedPencilEdit02,
-                  color: isDark ? Colors.white : Colors.black87,
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const CreateRentalOrder(),
+                      ),
+                    );
+                  },
+                  icon: HugeIcon(
+                    icon: HugeIcons.strokeRoundedPencilEdit02,
+                    color: isDark ? Colors.grey[400]! : Colors.grey[600]!,
+                  ),
                 ),
-              ),
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: SmartButton(
@@ -194,14 +251,14 @@ class _ViewRentalOrderState extends State<ViewRentalOrder>
                         provider.confirmOrder(context, order.id);
                         break;
                       case RentalSmartAction.returnOrder:
-                        provider.nextStageOnOrder(
+                        provider.confirmAndAdvanceStage(
                           context,
                           order.id,
                           order.status,
                         );
                         break;
                       case RentalSmartAction.cancelOrder:
-                        provider.cancelOrder(context, order.id);
+                        _confirmCancelOrder(context, provider, order);
                         break;
                       case RentalSmartAction.convertToRental:
                         provider.convertToRental(context, order.id);
@@ -230,170 +287,34 @@ class _ViewRentalOrderState extends State<ViewRentalOrder>
             ],
           ),
           body: SingleChildScrollView(
+            key: _viewKey,
             child: RefreshIndicator(
               onRefresh: _refreshOrder,
 
               child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Top Card Info
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 18,
-                        horizontal: 20,
-                      ),
-                      margin: const EdgeInsets.only(bottom: 24),
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.grey[850] : Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: isDark
-                            ? []
-                            : [
-                                BoxShadow(
-                                  color: Colors.black.withAlpha(30),
-                                  offset: const Offset(0, 2),
-                                  blurRadius: 10,
-                                ),
-                              ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                order.code,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: Theme.of(context).colorScheme.primary,
-                                  fontSize: 18,
-                                ),
-                              ),
-                              const Spacer(),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 4,
-                                  horizontal: 12,
-                                ),
-                                decoration: BoxDecoration(
-                                  color:
-                                      order.status.toLowerCase() == 'returned'
-                                      ? (isDark
-                                            ? Colors.grey[800]!
-                                            : Colors.grey[200]!)
-                                      : statusColor(order.status).withAlpha(40),
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-
-                                child: Text(
-                                  state(order.status),
-                                  style: TextStyle(
-                                    color: statusColor(order.status),
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            order.customer,
-                            style: TextStyle(
-                              color: isDark ? Colors.white : Colors.black,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          if (order.street.isNotEmpty) ...[
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  "${[order.street, if (order.street2.isNotEmpty) order.street2, order.city, order.state].where((s) => s.isNotEmpty).join(', ')},",
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: isDark
-                                        ? Colors.grey[400]
-                                        : Colors.grey[600],
-                                    height: 1.4,
-                                  ),
-                                ),
-                                if (order.zip.isNotEmpty)
-                                  Text(
-                                    order.zip,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: isDark
-                                          ? Colors.grey[400]
-                                          : Colors.grey[600],
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                if (order.country.isNotEmpty)
-                                  Text(
-                                    order.country,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: isDark
-                                          ? Colors.grey[400]
-                                          : Colors.grey[600],
-                                      height: 1.4,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
-                          const SizedBox(height: 5),
-                          Text(
-                            'Payment Terms: ${order.paymentTerm ?? 'Immediate'}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w500,
-                              color: isDark ? Colors.grey[300] : Colors.black,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            orderDate,
-                            style: TextStyle(
-                              color: isDark
-                                  ? Colors.blue[300]
-                                  : Colors.blueAccent,
-                              fontSize: 15,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    Column(
+                key: _contentKey,
+                // 24 under the box, the same as between the tab chips and the
+                // box above it.
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+                child: NotificationListener<SizeChangedLayoutNotification>(
+                  // The top card can change height after the first frame (a long
+                  // address, data arriving), which moves the box without any
+                  // rebuild; measure again whenever the content resizes.
+                  onNotification: (_) {
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (_) => _measureBar(),
+                    );
+                    return false;
+                  },
+                  child: SizeChangedLayoutNotifier(
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              _buildTabItem(
-                                "Order Lines $orderLength",
-                                0,
-                                isDark,
-                              ),
-                              const SizedBox(width: 8),
-                              _buildTabItem("Quote Builder", 1, isDark),
-                              const SizedBox(width: 8),
-                              _buildTabItem("Other Info", 2, isDark),
-                              const SizedBox(width: 8),
-                              _buildTabItem("Signature", 3, isDark),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 20),
+                        // Top Card Info
                         Container(
-                          constraints: BoxConstraints(maxHeight: height * 0.34),
-                          padding: const EdgeInsets.all(10),
+                          // 24 all round, as on the billing app's detail card.
+                          padding: const EdgeInsets.all(24),
+                          margin: const EdgeInsets.only(bottom: 24),
                           decoration: BoxDecoration(
                             color: isDark ? Colors.grey[850] : Colors.white,
                             borderRadius: BorderRadius.circular(16),
@@ -402,41 +323,259 @@ class _ViewRentalOrderState extends State<ViewRentalOrder>
                                 : [
                                     BoxShadow(
                                       color: Colors.black.withAlpha(30),
-                                      offset: const Offset(1, 2),
+                                      offset: const Offset(0, 2),
                                       blurRadius: 10,
                                     ),
                                   ],
                           ),
-                          child: TabBarView(
-                            controller: _tabController,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              SingleChildScrollView(
-                                child: OrderLineTable(
-                                  orderItems: provider.fetchOrderline,
+                              Row(
+                                children: [
+                                  Text(
+                                    order.code,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.primary,
+                                      fontSize: 18,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 4,
+                                      horizontal: 12,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: statusColor(
+                                        order.status,
+                                      ).withAlpha(40),
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+
+                                    child: Text(
+                                      state(order.status),
+                                      style: TextStyle(
+                                        color: statusColor(order.status),
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                order.customer,
+                                style: TextStyle(
+                                  color: isDark ? Colors.white : Colors.black,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              quoteBuilderContainer(
-                                order: order,
-                                height: height,
+                              const SizedBox(height: 10),
+                              if (order.street.isNotEmpty) ...[
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      "${[order.street, if (order.street2.isNotEmpty) order.street2, order.city, order.state].where((s) => s.isNotEmpty).join(', ')},",
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        color: isDark
+                                            ? Colors.grey[400]
+                                            : Colors.grey[600],
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                    if (order.zip.isNotEmpty)
+                                      Text(
+                                        order.zip,
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          color: isDark
+                                              ? Colors.grey[400]
+                                              : Colors.grey[600],
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                    if (order.country.isNotEmpty)
+                                      Text(
+                                        order.country,
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          color: isDark
+                                              ? Colors.grey[400]
+                                              : Colors.grey[600],
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                              const SizedBox(height: 5),
+                              Text(
+                                'Payment Terms: ${order.paymentTerm ?? 'Immediate'}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w500,
+                                  color: isDark
+                                      ? Colors.grey[300]
+                                      : Colors.black,
+                                ),
                               ),
-                              OtherInfoView(height: height, order: order),
-                              SignatureTab(
-                                orderID: widget.orderID,
-                                existingSignedBy: order.signedBy,
-                                existingSignedOn: order.signedOn,
-                                signatureBytes: order.signatureBytes,
+                              const SizedBox(height: 5),
+                              Text(
+                                orderDate,
+                                style: TextStyle(
+                                  color: isDark
+                                      ? Colors.blue[300]
+                                      : Colors.blueAccent,
+                                  fontSize: 15,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        GestureDetector(
+                          // Swipe the chips/card area left or right to move between
+                          // the cards. A fling (or a drag past ~a fifth of a
+                          // second's worth of speed) changes one tab, animated.
+                          // Scrollables inside (the lines table, the chip row)
+                          // still claim their own drags first.
+                          behavior: HitTestBehavior.translucent,
+                          onHorizontalDragEnd: (details) {
+                            final velocity = details.primaryVelocity ?? 0;
+                            if (velocity.abs() < 250) return;
+                            final last = _tabController.length - 1;
+                            // The signature pad draws with drags, so swiping is off
+                            // while it is the open card.
+                            if (_tabController.index == last) return;
+                            final target =
+                                (_tabController.index + (velocity < 0 ? 1 : -1))
+                                    .clamp(0, last);
+                            if (target != _tabController.index) {
+                              _tabController.animateTo(
+                                target,
+                                duration: const Duration(milliseconds: 250),
+                                curve: Curves.easeOutCubic,
+                              );
+                              _revealNextChip(target);
+                            }
+                          },
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: [
+                                    _buildTabItem(
+                                      "Order Lines $orderLength",
+                                      0,
+                                      isDark,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    if (showQuoteBuilder) ...[
+                                      _buildTabItem("Quote Builder", 1, isDark),
+                                      const SizedBox(width: 8),
+                                    ],
+                                    _buildTabItem(
+                                      "Other Info",
+                                      showQuoteBuilder ? 2 : 1,
+                                      isDark,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _buildTabItem(
+                                      "Signature",
+                                      showQuoteBuilder ? 3 : 2,
+                                      isDark,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 24),
+                              Container(
+                                key: _boxKey,
+                                constraints: BoxConstraints(
+                                  maxHeight: _boxHeight ?? height * 0.40,
+                                ),
+                                // No padding on the card itself: each page insets its
+                                // own content by 10, so the Quote Builder heading's
+                                // rule can reach both edges.
+                                padding: EdgeInsets.zero,
+                                clipBehavior: Clip.antiAlias,
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? Colors.grey[850]
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(16),
+                                  boxShadow: isDark
+                                      ? []
+                                      : [
+                                          BoxShadow(
+                                            color: Colors.black.withAlpha(30),
+                                            offset: const Offset(1, 2),
+                                            blurRadius: 10,
+                                          ),
+                                        ],
+                                ),
+                                child: TabBarView(
+                                  controller: _tabController,
+                                  // Tabs change from the chips above only. A swipe
+                                  // across the card also changed tab, which fought
+                                  // the signature pad and the horizontally
+                                  // scrolling tables inside the pages.
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  children: [
+                                    SingleChildScrollView(
+                                      // 10 + 6 = billing's 16px inset around the
+                                      // lines table.
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(16),
+                                        child: OrderLineTable(
+                                          orderItems: provider.fetchOrderline,
+                                        ),
+                                      ),
+                                    ),
+                                    if (showQuoteBuilder)
+                                      quoteBuilderContainer(
+                                        order: order,
+                                        height: height,
+                                      ),
+                                    Padding(
+                                      padding: const EdgeInsets.all(10),
+                                      child: OtherInfoView(
+                                        height: height,
+                                        order: order,
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.all(10),
+                                      child: SignatureTab(
+                                        orderID: widget.orderID,
+                                        existingSignedBy: order.signedBy,
+                                        existingSignedOn: order.signedOn,
+                                        signatureBytes: order.signatureBytes,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
                         ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
           ),
-          bottomSheet: provider.isViewOrderLoading
+          bottomNavigationBar: provider.isViewOrderLoading || keyboardOpen
               ? const SizedBox.shrink()
               : Container(
                   width: double.infinity,
@@ -545,6 +684,35 @@ class _ViewRentalOrderState extends State<ViewRentalOrder>
     );
   }
 
+  /// Asks before cancelling — it is not something to do with one stray tap in
+  /// the ⋮ menu. The Mobo confirm popup, red primary button.
+  Future<void> _confirmCancelOrder(
+    BuildContext context,
+    RentalOrderProvider provider,
+    RentalOrderItem order,
+  ) async {
+    final isQuotation = order.status == 'draft' || order.status == 'sent';
+    final noun = isQuotation ? 'quotation' : 'order';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => CommonDialog(
+        title: 'Cancel ${isQuotation ? 'Quotation' : 'Order'}?',
+        message:
+            'Are you sure you want to cancel ${order.code}? '
+            'This $noun will be marked as cancelled.',
+        icon: HugeIcons.strokeRoundedAlert02,
+        topIconCentered: true,
+        secondaryLabel: 'No, Keep It',
+        onSecondary: () => Navigator.pop(ctx, false),
+        primaryLabel: 'Yes, Cancel',
+        destructivePrimary: true,
+        onPrimary: () => Navigator.pop(ctx, true),
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    provider.cancelOrder(context, order.id);
+  }
+
   Widget _buildTabItem(String text, int index, bool isDark) {
     return AnimatedBuilder(
       animation: _tabController,
@@ -552,8 +720,10 @@ class _ViewRentalOrderState extends State<ViewRentalOrder>
         final isCurrentlySelected = _tabController.index == index;
 
         return GestureDetector(
+          key: _chipKey(index),
           onTap: () {
             _tabController.animateTo(index);
+            _revealNextChip(index);
           },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
@@ -590,52 +760,15 @@ class _ViewRentalOrderState extends State<ViewRentalOrder>
     );
   }
 
-  Widget _buildShimmerCard({required double height, required bool isDark}) {
-    return Container(
-      height: height,
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-      ),
-    );
-  }
+  // The status capsule's label and colour used to be their own hand-copied
+  // switch statement here — the same one duplicated in the order card and
+  // three dashboard widgets — and, like all of them, it had no 'sent' case.
+  // Its default fell through to Colors.white, which on this screen's white
+  // card made a 'sent' order's capsule render with no visible text or fill
+  // at all: present, just invisible. Both now come from
+  // RentalOrderSearchCatalog, the one place this is defined.
+  String state(String state) => RentalOrderSearchCatalog.statusLabel(state);
 
-  String state(String state) {
-    switch (state.toLowerCase()) {
-      case "pickup":
-        return 'Reserved';
-      case "return":
-        return 'Pickedup';
-      case "cancel":
-        return 'Cancelled';
-      case "draft":
-        return 'Quotation';
-      case "sale":
-        return 'Sale Order';
-      case "returned":
-        return 'Returned';
-      default:
-        return '';
-    }
-  }
-
-  Color statusColor(String status) {
-    switch (status.toLowerCase()) {
-      case "sale":
-        return const Color.fromARGB(255, 175, 120, 76);
-      case "pickup":
-        return const Color.fromARGB(255, 91, 156, 7);
-      case "cancel":
-        return const Color.fromARGB(255, 185, 185, 185);
-      case "return":
-        return const Color.fromARGB(255, 245, 166, 35);
-      case "draft":
-        return const Color.fromARGB(255, 55, 158, 226);
-      case "returned":
-        return const Color.fromARGB(255, 168, 4, 4);
-      default:
-        return Colors.white;
-    }
-  }
+  Color statusColor(String status) =>
+      RentalOrderSearchCatalog.statusColor(status);
 }

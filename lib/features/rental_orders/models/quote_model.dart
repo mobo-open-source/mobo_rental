@@ -2,7 +2,6 @@ class QuoteDocument {
   final int id;
   final String name;
   bool isSelected;
-  
 
   QuoteDocument({
     required this.id,
@@ -18,6 +17,7 @@ class QuoteDocument {
     );
   }
 }
+
 class QuoteLine {
   final int lineId;
   final String productName;
@@ -43,5 +43,5 @@ class QuoteLine {
 class QuoteBuilderData {
   List<QuoteDocument> headers = [];
   List<QuoteDocument> footers = [];
-  List<QuoteLine> lines = []; 
+  List<QuoteLine> lines = [];
 }

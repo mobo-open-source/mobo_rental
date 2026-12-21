@@ -142,7 +142,7 @@ const UserProfileSchema = CollectionSchema(
   getId: _userProfileGetId,
   getLinks: _userProfileGetLinks,
   attach: _userProfileAttach,
-  version: '3.3.0',
+  version: '3.3.2',
 );
 
 int _userProfileEstimateSize(
@@ -4000,7 +4000,7 @@ const SignedAccountSchema = CollectionSchema(
   getId: _signedAccountGetId,
   getLinks: _signedAccountGetLinks,
   attach: _signedAccountAttach,
-  version: '3.3.0',
+  version: '3.3.2',
 );
 
 int _signedAccountEstimateSize(
@@ -5951,7 +5951,7 @@ const SignedAccountListingSchema = CollectionSchema(
   getId: _signedAccountListingGetId,
   getLinks: _signedAccountListingGetLinks,
   attach: _signedAccountListingAttach,
-  version: '3.3.0',
+  version: '3.3.2',
 );
 
 int _signedAccountListingEstimateSize(

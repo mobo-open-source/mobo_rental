@@ -221,9 +221,6 @@ class _QuantityDialogState extends State<QuantityDialog> {
                         horizontal: 24,
                         vertical: 12,
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
                       elevation: 0,
                     ),
                     child: _isLoading

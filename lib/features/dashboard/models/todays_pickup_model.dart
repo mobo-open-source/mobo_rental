@@ -1,12 +1,14 @@
 import 'package:intl/intl.dart';
 
 class TodaysPickUpItem {
+  final int orderId;
   final String customer;
   final String code;
   final double amount;
   final String status;
   final String pickupDate;
   TodaysPickUpItem({
+    required this.orderId,
     required this.customer,
     required this.code,
     required this.amount,
@@ -16,6 +18,7 @@ class TodaysPickUpItem {
 
   factory TodaysPickUpItem.fromJson(Map<String, dynamic> order) {
     return TodaysPickUpItem(
+      orderId: (order['id'] as num?)?.toInt() ?? 0,
       customer: order['partner_id'] != null
           ? order['partner_id'][1]?.toString() ?? 'Unknown Customer'
           : 'Unknown Customer',

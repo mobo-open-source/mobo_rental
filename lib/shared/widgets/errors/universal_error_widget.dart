@@ -141,7 +141,7 @@ class UniversalErrorWidget extends StatelessWidget {
     return _buildFallbackIcon(errorInfo);
   }
 
- Widget _buildFallbackIcon(ErrorInfo errorInfo) {
+  Widget _buildFallbackIcon(ErrorInfo errorInfo) {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.0, end: 1.0),
       duration: const Duration(milliseconds: 600),

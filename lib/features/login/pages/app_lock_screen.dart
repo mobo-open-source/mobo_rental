@@ -39,16 +39,15 @@ class _AppLockScreenState extends State<AppLockScreen> {
     });
 
     try {
-      // Check if biometric is available first
-      final isAvailable = await BiometricService.isBiometricAvailable();
+      // If the device has no screen lock / biometric left to check against,
+      // "Try Again" can never succeed. Turn the app lock off and let the user in.
+      final isAvailable =
+          await BiometricService.isDeviceAuthenticationAvailable();
       if (!isAvailable) {
+        await BiometricService.setBiometricEnabled(false);
         if (mounted) {
-          setState(() {
-            _isAuthenticating = false;
-            _authenticationFailed = true;
-            _errorMessage =
-                'Biometric authentication is not available on this device. Please disable biometric lock in settings.';
-          });
+          setState(() => _isAuthenticating = false);
+          widget.onAuthenticationSuccess?.call();
         }
         return;
       }
@@ -294,9 +293,6 @@ class _AppLockScreenState extends State<AppLockScreen> {
               backgroundColor: Colors.white,
               foregroundColor: Colors.black,
               elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
             ),
             child: Text(
               'Try Again',

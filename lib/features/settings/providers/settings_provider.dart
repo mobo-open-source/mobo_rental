@@ -460,6 +460,9 @@ class SettingsProvider extends ChangeNotifier {
         'selected_language',
         'selected_currency',
         'selected_timezone',
+        // The database last signed into per server: it outlives a cache
+        // clear, as it outlives logout.
+        'odoo_server_database_remembered',
       ];
       final allKeys = prefs.getKeys();
 

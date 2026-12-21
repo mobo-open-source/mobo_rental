@@ -6,12 +6,16 @@ import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
+import 'package:mobo_rental/Core/odoo/odoo_compat.dart';
+import 'package:mobo_rental/shared/widgets/dialogs/common_dialog.dart';
+import 'package:mobo_rental/shared/widgets/dialogs/loading_dialog.dart';
 import 'package:mobo_rental/shared/widgets/full_image_screen.dart';
 import 'package:mobo_rental/shared/widgets/snackbars/custom_snackbar.dart';
 import 'package:mobo_rental/features/customer/model/customer.dart';
 import 'package:mobo_rental/features/customer/providers/customer_provider.dart';
 import 'package:mobo_rental/features/customer/screens/select_location_screen.dart';
 import 'package:mobo_rental/features/customer/widgets/confetti.dart';
+import 'package:mobo_rental/shared/widgets/loaders/detail_skeleton.dart';
 import 'package:mobo_rental/features/customer/widgets/location_map_widget.dart';
 import 'package:mobo_rental/Core/utils/dashbord_clear_helper.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -94,6 +98,15 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
   Map<String, dynamic>? _customerStats;
   bool _isLoadingStats = false;
 
+  /// The page is one skeleton until the record and the statistics have both
+  /// arrived, then everything appears together. (The header, the statistics
+  /// and the info tiles each used to shimmer until their own request ended, so
+  /// they arrived one after another and animated out of step.)
+  bool get _showSkeleton =>
+      !_isEditMode &&
+      widget.customer != null &&
+      (_isLoadingData || _isLoadingStats);
+
   @override
   void initState() {
     super.initState();
@@ -105,21 +118,34 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
     // Track as last opened for "Continue Working On"
   }
 
-  Future<void> _loadAllData() async {
+  /// [showSkeleton] puts the containers back to their shimmer while they load.
+  /// Pull-to-refresh passes false: the pulled indicator already shows progress,
+  /// and the content on screen stays until the fresh data replaces it.
+  Future<void> _loadAllData({bool showSkeleton = true}) async {
     if (widget.customer == null) {
       await _loadDropdowns();
       return;
     }
 
-    setState(() {
-      _isLoadingData = true;
-    });
+    if (showSkeleton) {
+      setState(() {
+        _isLoadingData = true;
+      });
+    }
 
     try {
+      // The record and the statistics are separate requests, so the containers
+      // they feed shimmer on their own and appear as soon as their request ends.
       await Future.wait([
         _loadDropdowns(),
-        _loadCustomerStats(),
-        _refreshCustomerData(),
+        _loadCustomerStats(showLoading: showSkeleton),
+        _refreshCustomerData().whenComplete(() {
+          if (mounted) {
+            setState(() {
+              _isLoadingData = false;
+            });
+          }
+        }),
       ]);
     } catch (e) {
     } finally {
@@ -147,12 +173,11 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           _populateForm();
         });
       }
-    } catch (e) {
-    }
+    } catch (e) {}
   }
 
-  Future<void> _refreshData() async {
-    await _loadAllData();
+  Future<void> _refreshData({bool showSkeleton = true}) async {
+    await _loadAllData(showSkeleton: showSkeleton);
   }
 
   void _setupChangeListeners() {
@@ -183,8 +208,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
               if (langRecord.isNotEmpty) {
                 _selectedLanguageId = langRecord['id'] as int?;
               }
-            } catch (e) {
-            }
+            } catch (e) {}
           }
           _isLoadingDropdowns = false;
         });
@@ -231,12 +255,14 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
     }
   }
 
-  Future<void> _loadCustomerStats() async {
+  Future<void> _loadCustomerStats({bool showLoading = true}) async {
     if (widget.customer == null || widget.customer!['id'] == null) return;
 
-    setState(() {
-      _isLoadingStats = true;
-    });
+    if (showLoading) {
+      setState(() {
+        _isLoadingStats = true;
+      });
+    }
 
     try {
       final provider = Provider.of<CustomerProvider>(context, listen: false);
@@ -370,13 +396,28 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                 FullImageScreen(imageBytes: bytes, title: _getName()),
           ),
         );
-      } catch (e) {
-      }
+      } catch (e) {}
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    // No tap flash on this screen: the info tiles, quick actions, avatar and
+    // app-bar icons all take their press feedback from the theme, so switching
+    // it off here covers them without touching each one.
+    return Theme(
+      data: Theme.of(context).copyWith(
+        splashFactory: NoSplash.splashFactory,
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        hoverColor: Colors.transparent,
+        focusColor: Colors.transparent,
+      ),
+      child: Builder(builder: _buildScreen),
+    );
+  }
+
+  Widget _buildScreen(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final theme = Theme.of(context);
@@ -615,207 +656,175 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
               ),
           ],
         ),
-        body: _isLoading
-            ? Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    CircularProgressIndicator(
-                      strokeWidth: 3,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        theme.primaryColor,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Saving customer...',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.textTheme.bodyMedium?.color?.withOpacity(
-                          0.7,
-                        ),
-                      ),
-                    ),
+        body: RefreshIndicator(
+          onRefresh: () => _refreshData(showSkeleton: false),
+          child: Form(
+            key: _formKey,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(20),
+              child: DetailLoadSwitcher(
+                loading: _showSkeleton,
+                skeleton: const DetailSkeleton(
+                  cards: [
+                    SkeletonCard(204, radius: 16, gapAfter: 24), // header
+                    SkeletonCard(350, radius: 16, gapAfter: 24), // statistics
+                    SkeletonCard(72, radius: 16, gapAfter: 24), // contact
+                    SkeletonCard(72, radius: 16, gapAfter: 24), // business
+                    SkeletonCard(72, radius: 16), // additional
                   ],
                 ),
-              )
-            : _isLoadingData
-            ? Center(
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    LoadingAnimationWidget.staggeredDotsWave(
-                      color: theme.primaryColor,
-                      size: 50,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Loading customer details...',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.textTheme.bodyMedium?.color?.withOpacity(
-                          0.7,
-                        ),
+                    _buildCustomerHeader(),
+
+                    const SizedBox(height: 12),
+
+                    if (!_isEditMode) ...[_buildAllInfoExpansionTiles()],
+
+                    if (_isEditMode) ...[
+                      _buildSectionHeader(
+                        'Main Information',
+                        Icons.person_outline,
                       ),
-                    ),
-                  ],
-                ),
-              )
-            : RefreshIndicator(
-                onRefresh: _refreshData,
-                child: Form(
-                  key: _formKey,
-                  child: SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildCustomerHeader(),
 
-                        const SizedBox(height: 24),
+                      _buildFormField(
+                        label: 'Name *',
+                        value: _nameController.text,
+                        controller: _nameController,
+                        isRequired: true,
+                        icon: Icons.person,
+                      ),
 
-                        if (!_isEditMode) ...[_buildAllInfoExpansionTiles()],
+                      _buildFormField(
+                        label: 'Job Position',
+                        value: _jobPositionController.text,
+                        controller: _jobPositionController,
+                        icon: Icons.work_outline,
+                      ),
 
-                        if (_isEditMode) ...[
-                          _buildSectionHeader(
-                            'Main Information',
-                            Icons.person_outline,
+                      const SizedBox(height: 16),
+
+                      _buildSectionHeader(
+                        'Contact Information',
+                        Icons.contact_phone_outlined,
+                      ),
+
+                      _buildFormField(
+                        label: 'Email',
+                        value: _emailController.text,
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        icon: Icons.email_outlined,
+                      ),
+
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _buildFormField(
+                              label: 'Phone',
+                              value: _phoneController.text,
+                              controller: _phoneController,
+                              keyboardType: TextInputType.phone,
+                              icon: Icons.phone_outlined,
+                            ),
                           ),
-
-                          _buildFormField(
-                            label: 'Name *',
-                            value: _nameController.text,
-                            controller: _nameController,
-                            isRequired: true,
-                            icon: Icons.person,
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _buildFormField(
+                              label: 'Mobile',
+                              value: _mobileController.text,
+                              controller: _mobileController,
+                              keyboardType: TextInputType.phone,
+                              icon: Icons.smartphone_outlined,
+                            ),
                           ),
-
-                          _buildFormField(
-                            label: 'Job Position',
-                            value: _jobPositionController.text,
-                            controller: _jobPositionController,
-                            icon: Icons.work_outline,
-                          ),
-
-                          const SizedBox(height: 16),
-
-                          _buildSectionHeader(
-                            'Contact Information',
-                            Icons.contact_phone_outlined,
-                          ),
-
-                          _buildFormField(
-                            label: 'Email',
-                            value: _emailController.text,
-                            controller: _emailController,
-                            keyboardType: TextInputType.emailAddress,
-                            icon: Icons.email_outlined,
-                          ),
-
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _buildFormField(
-                                  label: 'Phone',
-                                  value: _phoneController.text,
-                                  controller: _phoneController,
-                                  keyboardType: TextInputType.phone,
-                                  icon: Icons.phone_outlined,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: _buildFormField(
-                                  label: 'Mobile',
-                                  value: _mobileController.text,
-                                  controller: _mobileController,
-                                  keyboardType: TextInputType.phone,
-                                  icon: Icons.smartphone_outlined,
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          _buildFormField(
-                            label: 'Website',
-                            value: _websiteController.text,
-                            controller: _websiteController,
-                            keyboardType: TextInputType.url,
-                            icon: Icons.language_outlined,
-                          ),
-
-                          const SizedBox(height: 16),
-
-                          _buildSectionHeader(
-                            'Address Information',
-                            Icons.location_on_outlined,
-                          ),
-
-                          _buildFormField(
-                            label: 'Street Address',
-                            value: _streetController.text,
-                            controller: _streetController,
-                            icon: Icons.home_outlined,
-                          ),
-
-                          Row(
-                            children: [
-                              Expanded(
-                                flex: 3,
-                                child: _buildFormField(
-                                  label: 'City',
-                                  value: _cityController.text,
-                                  controller: _cityController,
-                                  icon: Icons.location_city_outlined,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                flex: 2,
-                                child: _buildFormField(
-                                  label: 'ZIP Code',
-                                  value: _zipController.text,
-                                  controller: _zipController,
-                                  icon: Icons.markunread_mailbox_outlined,
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          const SizedBox(height: 16),
-
-                          _buildSectionHeader(
-                            'Business Information',
-                            Icons.business_outlined,
-                          ),
-
-                          _buildFormField(
-                            label: 'Tax ID',
-                            value: _vatController.text,
-                            controller: _vatController,
-                            icon: Icons.receipt_long_outlined,
-                          ),
-
-                          _buildFormField(
-                            label: 'Industry',
-                            value: _industryController.text,
-                            controller: _industryController,
-                            icon: Icons.factory_outlined,
-                          ),
-
-                          //   label: 'Credit Limit',
-                          //   value: _creditLimitController.text,
-                          //   controller: _creditLimitController,
-                          //   keyboardType: TextInputType.number,
-                          //   icon: Icons.account_balance_wallet_outlined,
-                          // ),
                         ],
+                      ),
 
-                        const SizedBox(height: 20),
-                      ],
-                    ),
-                  ),
+                      _buildFormField(
+                        label: 'Website',
+                        value: _websiteController.text,
+                        controller: _websiteController,
+                        keyboardType: TextInputType.url,
+                        icon: Icons.language_outlined,
+                      ),
+
+                      const SizedBox(height: 16),
+
+                      _buildSectionHeader(
+                        'Address Information',
+                        Icons.location_on_outlined,
+                      ),
+
+                      _buildFormField(
+                        label: 'Street Address',
+                        value: _streetController.text,
+                        controller: _streetController,
+                        icon: Icons.home_outlined,
+                      ),
+
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: _buildFormField(
+                              label: 'City',
+                              value: _cityController.text,
+                              controller: _cityController,
+                              icon: Icons.location_city_outlined,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 2,
+                            child: _buildFormField(
+                              label: 'ZIP Code',
+                              value: _zipController.text,
+                              controller: _zipController,
+                              icon: Icons.markunread_mailbox_outlined,
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 16),
+
+                      _buildSectionHeader(
+                        'Business Information',
+                        Icons.business_outlined,
+                      ),
+
+                      _buildFormField(
+                        label: 'Tax ID',
+                        value: _vatController.text,
+                        controller: _vatController,
+                        icon: Icons.receipt_long_outlined,
+                      ),
+
+                      _buildFormField(
+                        label: 'Industry',
+                        value: _industryController.text,
+                        controller: _industryController,
+                        icon: Icons.factory_outlined,
+                      ),
+
+                      //   label: 'Credit Limit',
+                      //   value: _creditLimitController.text,
+                      //   controller: _creditLimitController,
+                      //   keyboardType: TextInputType.number,
+                      //   icon: Icons.account_balance_wallet_outlined,
+                      // ),
+                    ],
+
+                    const SizedBox(height: 20),
+                  ],
                 ),
               ),
+            ),
+          ),
+        ),
         bottomNavigationBar: _buildBottomBar(),
       ),
     );
@@ -854,9 +863,6 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                   },
                   style: OutlinedButton.styleFrom(
                     side: BorderSide(color: Colors.grey.shade300, width: 1.5),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
                     backgroundColor: Colors.grey.shade50,
                   ),
                   child: Text(
@@ -881,9 +887,6 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                     backgroundColor: theme.primaryColor,
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
                     shadowColor: theme.primaryColor.withOpacity(0.3),
                   ),
                   child: _isLoading
@@ -956,7 +959,9 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         'website': _websiteController.text.trim(),
         'comment': _commentController.text.trim(),
         'function': _jobPositionController.text.trim(),
-        'is_company': _isCompany,
+        // Odoo 20 derives this from the VAT number; writing it back would only
+        // pin a value the server recomputes.
+        if (OdooCompat.cached.partnerHasCompanyFields) 'is_company': _isCompany,
         'customer_rank': _isCustomer ? 1 : 0,
         'supplier_rank': _isSupplier ? 1 : 0,
       };
@@ -990,8 +995,26 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
       final provider = Provider.of<CustomerProvider>(context, listen: false);
       if (mounted) context.refreshDashboard();
 
+      // Held until the write lands, then released *before* the success path
+      // below: that pops this screen, and a pop with the dialog still up
+      // would close the dialog instead.
+      final loading = LoadingDialog.show(
+        context,
+        message: widget.customer != null
+            ? 'Saving customer...'
+            : 'Creating customer...',
+      );
+      try {
+        if (widget.customer != null) {
+          await provider.updateCustomer(widget.customer!['id'], customerData);
+        } else {
+          await provider.createCustomer(customerData);
+        }
+      } finally {
+        loading.close();
+      }
+
       if (widget.customer != null) {
-        await provider.updateCustomer(widget.customer!['id'], customerData);
         if (mounted) {
           setState(() {
             _isEditMode = false;
@@ -1000,7 +1023,6 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           CustomSnackbar.showSuccess(context, 'Customer updated successfully');
         }
       } else {
-        await provider.createCustomer(customerData);
         if (mounted) {
           _hasUnsavedChanges = false;
           showCustomerCreatedConfettiDialog(context, _nameController.text);
@@ -1010,8 +1032,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         }
       }
     } catch (e) {
-      setState(() {
-      });
+      setState(() {});
     } finally {
       setState(() {
         _isLoading = false;
@@ -1020,160 +1041,37 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
   }
 
   void _showDeleteDialog() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    showDialog(
+    showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        elevation: isDark ? 0 : 8,
-        backgroundColor: isDark ? Colors.grey[900] : Colors.white,
-        title: Text(
-          'Delete Customer',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: isDark ? Colors.white : Colors.black,
-          ),
-        ),
-        content: Text(
-          'Are you sure you want to delete this customer? This action cannot be undone.',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: isDark ? Colors.grey[300] : Colors.grey[700],
-          ),
-        ),
-        actionsPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 12,
-        ),
-        actions: [
-          Row(
-            children: [
-              Expanded(
-                child: TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  style: TextButton.styleFrom(
-                    foregroundColor: isDark
-                        ? Colors.grey[400]
-                        : Colors.grey[700],
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  child: const Text(
-                    'Cancel',
-                    style: TextStyle(fontWeight: FontWeight.w500),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    _deleteCustomer();
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red.shade700,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    elevation: isDark ? 0 : 3,
-                  ),
-                  child: const Text(
-                    'Delete',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
+      builder: (context) => CommonDialog(
+        title: 'Delete Customer',
+        message:
+            'Are you sure you want to delete this customer? This action cannot be undone.',
+        icon: HugeIcons.strokeRoundedDelete02,
+        topIconCentered: true,
+        destructivePrimary: true,
+        primaryLabel: 'Delete',
+        onPrimary: () => Navigator.pop(context, true),
+        secondaryLabel: 'Cancel',
+        onSecondary: () => Navigator.pop(context, false),
       ),
-    );
+    ).then((confirmed) {
+      if (confirmed == true) _deleteCustomer();
+    });
   }
 
   Future<void> _archiveCustomer() async {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        elevation: isDark ? 0 : 8,
-        backgroundColor: isDark ? Colors.grey[900] : Colors.white,
-        title: Text(
-          'Archive Customer',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: isDark ? Colors.white : Colors.black,
-          ),
-        ),
-        content: Text(
-          'Are you sure you want to archive this customer?',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: isDark ? Colors.grey[300] : Colors.grey[700],
-          ),
-        ),
-        actionsPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 12,
-        ),
-        actions: [
-          Row(
-            children: [
-              Expanded(
-                child: TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  style: TextButton.styleFrom(
-                    foregroundColor: isDark
-                        ? Colors.grey[400]
-                        : Colors.grey[700],
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  child: const Text(
-                    'Cancel',
-                    style: TextStyle(fontWeight: FontWeight.w500),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Theme.of(context).primaryColor,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    elevation: isDark ? 0 : 3,
-                  ),
-                  child: const Text(
-                    'Archive',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
+      builder: (context) => CommonDialog(
+        title: 'Archive Customer',
+        message: 'Are you sure you want to archive this customer?',
+        icon: HugeIcons.strokeRoundedArchive03,
+        topIconCentered: true,
+        primaryLabel: 'Archive',
+        onPrimary: () => Navigator.pop(context, true),
+        secondaryLabel: 'Cancel',
+        onSecondary: () => Navigator.pop(context, false),
       ),
     );
 
@@ -1198,8 +1096,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
     } catch (e) {
       if (mounted) {
         Navigator.of(context).pop();
-        setState(() {
-        });
+        setState(() {});
       }
     }
   }
@@ -1224,8 +1121,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
     } catch (e) {
       if (mounted) {
         Navigator.of(context).pop();
-        setState(() {
-        });
+        setState(() {});
       }
     }
   }
@@ -1238,52 +1134,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         final isDark = Theme.of(context).brightness == Brightness.dark;
         return PopScope(
           canPop: false,
-          child: Dialog(
-            backgroundColor: isDark ? Colors.grey[900] : Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-            elevation: 8,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).primaryColor.withOpacity(0.08),
-                      shape: BoxShape.circle,
-                    ),
-                    padding: const EdgeInsets.all(16),
-                    child: LoadingAnimationWidget.fourRotatingDots(
-                      color: isDark
-                          ? Colors.white
-                          : Theme.of(context).primaryColor,
-                      size: 50,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white : Colors.black87,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    message,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: isDark ? Colors.grey[300] : Colors.grey[700],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          child: MoboLoadingDialogBox(title: title, subtitle: message),
         );
       },
     );
@@ -1353,135 +1204,148 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         ],
       ),
       child: Padding(
-        padding: const EdgeInsets.all(18.0),
+        // Bottom is 0: the action buttons carry their own 22px, which with the
+        // label slack gives ~23px below, which reads as equal to the 18px above (the avatar's soft edge makes the top look tighter).
+        padding: const EdgeInsets.only(top: 18),
         child: Column(
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Stack(
-                  children: [
-                    InkWell(
-                      onTap: _isEditMode ? _pickImage : _viewFullImage,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.grey.withOpacity(0.3),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: CircleAvatar(
-                          radius: _getName().length > 20
-                              ? 28
-                              : (_getName().length > 15 ? 30 : 32),
-                          backgroundColor: const Color(0xFFF5F5F5),
-                          backgroundImage:
-                              _selectedImageBase64 != null &&
-                                  _selectedImageBase64!.isNotEmpty &&
-                                  _selectedImageBase64 != 'false'
-                              ? MemoryImage(base64Decode(_selectedImageBase64!))
-                              : null,
-                          child:
-                              (_selectedImageBase64 == null ||
-                                  _selectedImageBase64!.isEmpty ||
-                                  _selectedImageBase64 == 'false')
-                              ? Text(
-                                  _getName().isNotEmpty
-                                      ? _getName()[0].toUpperCase()
-                                      : '?',
-                                  style: TextStyle(
-                                    fontSize: _getName().length > 20
-                                        ? 20
-                                        : (_getName().length > 15 ? 22 : 24),
-                                    fontWeight: FontWeight.bold,
-                                    color: isDark
-                                        ? Colors.black54
-                                        : Colors.grey[800],
-                                  ),
-                                )
-                              : null,
-                        ),
-                      ),
-                    ),
-                    if (widget.customer != null &&
-                        widget.customer!['active'] != null)
-                      Positioned(
-                        bottom: 0,
-                        right: 0,
-                        child: Tooltip(
-                          message: widget.customer!['active']
-                              ? 'Active Customer'
-                              : 'Inactive Customer',
-                          child: Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: widget.customer!['active']
-                                  ? Colors.green
-                                  : Colors.red,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: isDark
-                                    ? const Color(0xFF23272E)
-                                    : Colors.white,
-                                width: 2,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Stack(
+                    children: [
+                      InkWell(
+                        onTap: _isEditMode ? _pickImage : _viewFullImage,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.grey.withOpacity(0.3),
+                                blurRadius: 12,
+                                offset: const Offset(0, 4),
                               ),
-                            ),
-                            child: Icon(
-                              widget.customer!['active']
-                                  ? Icons.check
-                                  : Icons.close,
-                              color: Colors.white,
-                              size: 10,
-                            ),
+                            ],
+                          ),
+                          child: CircleAvatar(
+                            radius: _getName().length > 20
+                                ? 28
+                                : (_getName().length > 15 ? 30 : 32),
+                            backgroundColor: const Color(0xFFF5F5F5),
+                            backgroundImage:
+                                _selectedImageBase64 != null &&
+                                    _selectedImageBase64!.isNotEmpty &&
+                                    _selectedImageBase64 != 'false'
+                                ? MemoryImage(
+                                    base64Decode(_selectedImageBase64!),
+                                  )
+                                : null,
+                            child:
+                                (_selectedImageBase64 == null ||
+                                    _selectedImageBase64!.isEmpty ||
+                                    _selectedImageBase64 == 'false')
+                                ? Text(
+                                    _getName().isNotEmpty
+                                        ? _getName()[0].toUpperCase()
+                                        : '?',
+                                    style: TextStyle(
+                                      fontSize: _getName().length > 20
+                                          ? 20
+                                          : (_getName().length > 15 ? 22 : 24),
+                                      fontWeight: FontWeight.bold,
+                                      color: isDark
+                                          ? Colors.black54
+                                          : Colors.grey[800],
+                                    ),
+                                  )
+                                : null,
                           ),
                         ),
                       ),
-                  ],
-                ),
-                const SizedBox(width: 20),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _getName(),
-                        style: TextStyle(
-                          fontSize: _getName().length > 20
-                              ? 20
-                              : (_getName().length > 15 ? 22 : 24),
-                          fontWeight: FontWeight.bold,
-                          color: isDark
-                              ? Colors.white
-                              : const Color(0xFF1A1A1A),
+                      if (widget.customer != null &&
+                          widget.customer!['active'] != null)
+                        Positioned(
+                          bottom: 0,
+                          right: 0,
+                          child: Tooltip(
+                            message: widget.customer!['active']
+                                ? 'Active Customer'
+                                : 'Inactive Customer',
+                            child: Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: widget.customer!['active']
+                                    ? Colors.green
+                                    : Colors.red,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: isDark
+                                      ? const Color(0xFF23272E)
+                                      : Colors.white,
+                                  width: 2,
+                                ),
+                              ),
+                              child: Icon(
+                                widget.customer!['active']
+                                    ? Icons.check
+                                    : Icons.close,
+                                color: Colors.white,
+                                size: 10,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 0),
-                      Text(
-                        _isCompany ? 'Company' : 'Customer',
-                        style: TextStyle(
-                          fontSize: 15,
-                          color: isDark ? Colors.white60 : theme.primaryColor,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
                     ],
                   ),
-                ),
-              ],
+                  const SizedBox(width: 20),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _getName(),
+                          style: TextStyle(
+                            fontSize: _getName().length > 20
+                                ? 20
+                                : (_getName().length > 15 ? 22 : 24),
+                            fontWeight: FontWeight.bold,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF1A1A1A),
+                          ),
+                        ),
+                        const SizedBox(height: 0),
+                        Text(
+                          _isCompany ? 'Company' : 'Customer',
+                          style: TextStyle(
+                            fontSize: 15,
+                            color: isDark ? Colors.white60 : theme.primaryColor,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 24),
+            // Edge to edge, like the rule under every other card heading.
             Divider(
-              color: isDark
-                  ? Colors.white.withOpacity(0.1)
-                  : Colors.grey.shade200,
+              color: isDark ? Colors.grey[700] : Colors.grey.shade200,
               thickness: 1,
               height: 1,
             ),
-            _buildQuickActionButtons(isDark),
+            Padding(
+              // Nudged 6px left: "Location" is the widest label, so with an
+              // even 18/18 its text ended nearer the right edge (~36px) than
+              // "Call" did to the left (~49px). 12/24 makes both text edges
+              // sit ~42px from the card sides.
+              padding: const EdgeInsets.fromLTRB(12, 0, 24, 0),
+              child: _buildQuickActionButtons(isDark),
+            ),
           ],
         ),
       ),
@@ -1516,46 +1380,35 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
     return Row(
       children: [
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: _buildActionButton(
-              icon: HugeIcons.strokeRoundedCalling02,
-              label: 'Call',
-              color: const Color(0xFF059669),
-              onTap: () => _makePhoneCall(),
-              isDark: isDark,
-              isEnabled:
-                  isReal(_phoneController.text) ||
-                  isReal(_mobileController.text),
-            ),
+          child: _buildActionButton(
+            icon: HugeIcons.strokeRoundedCalling02,
+            label: 'Call',
+            color: const Color(0xFF059669),
+            onTap: () => _makePhoneCall(),
+            isDark: isDark,
+            isEnabled:
+                isReal(_phoneController.text) || isReal(_mobileController.text),
           ),
         ),
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: _buildActionButton(
-              icon: HugeIcons.strokeRoundedMessage01,
-              label: 'Message',
-              color: const Color(0xFF2563EB),
-              onTap: () => _showMessageOptions(),
-              isDark: isDark,
-              isEnabled:
-                  isReal(_phoneController.text) ||
-                  isReal(_mobileController.text),
-            ),
+          child: _buildActionButton(
+            icon: HugeIcons.strokeRoundedMessage01,
+            label: 'Message',
+            color: const Color(0xFF2563EB),
+            onTap: () => _showMessageOptions(),
+            isDark: isDark,
+            isEnabled:
+                isReal(_phoneController.text) || isReal(_mobileController.text),
           ),
         ),
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: _buildActionButton(
-              icon: HugeIcons.strokeRoundedMailOpen,
-              label: 'Email',
-              color: const Color(0xFFD97706),
-              onTap: () => _sendEmail(),
-              isDark: isDark,
-              isEnabled: isReal(_emailController.text),
-            ),
+          child: _buildActionButton(
+            icon: HugeIcons.strokeRoundedMailOpen,
+            label: 'Email',
+            color: const Color(0xFFD97706),
+            onTap: () => _sendEmail(),
+            isDark: isDark,
+            isEnabled: isReal(_emailController.text),
           ),
         ),
         Expanded(
@@ -1598,7 +1451,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
         onTap: isEnabled ? onTap : null,
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 6),
+          padding: const EdgeInsets.fromLTRB(6, 16, 6, 22),
           decoration: BoxDecoration(
             color: Colors.transparent,
             borderRadius: BorderRadius.circular(12),
@@ -1745,6 +1598,11 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           child: DropdownButtonFormField<String>(
             value: value,
             onChanged: onChanged,
+            icon: HugeIcon(
+              icon: HugeIcons.strokeRoundedArrowDown01,
+              size: 22,
+              color: isDark ? Colors.white70 : Colors.black54,
+            ),
             decoration: const InputDecoration(
               border: InputBorder.none,
               contentPadding: EdgeInsets.all(16),
@@ -1791,7 +1649,6 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           await launchUrl(Uri.parse('tel:$phoneNumber'));
         }
       } catch (e) {
-
         if (mounted) {
           CustomSnackbar.showInfo(context, 'Call $phoneNumber manually');
         }
@@ -1977,7 +1834,6 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           await launchUrl(Uri.parse(emailUrl));
         }
       } catch (e) {
-
         if (mounted) {
           CustomSnackbar.showInfo(
             context,
@@ -2000,16 +1856,14 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           await launchUrl(geoUri, mode: LaunchMode.externalApplication);
           return;
         }
-      } catch (e) {
-      }
+      } catch (e) {}
 
       try {
         if (await canLaunchUrl(webUri)) {
           await launchUrl(webUri, mode: LaunchMode.externalApplication);
           return;
         }
-      } catch (e) {
-      }
+      } catch (e) {}
     }
 
     String address = '';
@@ -2333,10 +2187,6 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
             color: isDark ? Colors.grey[300] : Colors.grey[700],
           ),
         ),
-        actionsPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 12,
-        ),
         actions: [
           Row(
             children: [
@@ -2372,9 +2222,6 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                       horizontal: 20,
                       vertical: 12,
                     ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
                     elevation: isDark ? 0 : 3,
                   ),
                   child: const Text(
@@ -2400,49 +2247,9 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
       barrierDismissible: false,
       builder: (ctx) {
         dialogContext = ctx;
-        return Dialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          backgroundColor: isDark ? Colors.grey[900] : Colors.white,
-          elevation: 8,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  decoration: BoxDecoration(
-                    color: primaryColor.withOpacity(0.08),
-                    shape: BoxShape.circle,
-                  ),
-                  padding: const EdgeInsets.all(16),
-                  child: LoadingAnimationWidget.fourRotatingDots(
-                    color: primaryColor,
-                    size: 50,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  'Creating contact card...',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? Colors.white : Colors.black87,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Please wait while we prepare the contact for sharing.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: isDark ? Colors.grey[300] : Colors.grey[700],
-                  ),
-                ),
-              ],
-            ),
-          ),
+        return MoboLoadingDialogBox(
+          title: 'Creating contact card...',
+          subtitle: 'Please wait while we prepare the contact for sharing.',
         );
       },
     );
@@ -2769,6 +2576,14 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
     }
   }
 
+  /// The grey rule under a card heading — same colour, 1px, full width on
+  /// every card of this screen.
+  Widget _cardDivider(bool isDark) => Divider(
+    height: 1,
+    thickness: 1,
+    color: isDark ? Colors.grey[700] : Colors.grey.shade200,
+  );
+
   Widget _buildCustomerStatisticsSection() {
     if (_customerStats == null) return const SizedBox.shrink();
 
@@ -2792,59 +2607,57 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           ),
         ],
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(18.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+            child: Text(
+              'Customer Statistics',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: isDark ? Colors.white : const Color(0xFF1A1A1A),
+              ),
+            ),
+          ),
+          _cardDivider(isDark),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Customer Statistics',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF1A1A1A),
-                  ),
+                _buildStatListItem(
+                  'Total Orders',
+                  totalOrders.toString(),
+                  HugeIcons.strokeRoundedShoppingBag02,
+                  primaryColor,
                 ),
-                HugeIcon(
-                  icon: HugeIcons.strokeRoundedActivity01,
-                  color: primaryColor,
-                  size: 24,
+                const SizedBox(height: 12),
+                _buildStatListItem(
+                  'Confirmed Orders',
+                  confirmedOrders.toString(),
+                  HugeIcons.strokeRoundedTickDouble03,
+                  Colors.green,
+                ),
+                const SizedBox(height: 12),
+                _buildStatListItem(
+                  'Draft Orders',
+                  draftOrders.toString(),
+                  HugeIcons.strokeRoundedDocumentValidation,
+                  Colors.orange,
+                ),
+                const SizedBox(height: 12),
+                _buildStatListItem(
+                  'Total Amount',
+                  totalAmount.toStringAsFixed(2),
+                  HugeIcons.strokeRoundedMoneyBag02,
+                  Colors.green,
                 ),
               ],
             ),
-            const SizedBox(height: 20),
-            _buildStatListItem(
-              'Total Orders',
-              totalOrders.toString(),
-              HugeIcons.strokeRoundedShoppingBag02,
-              primaryColor,
-            ),
-            const SizedBox(height: 12),
-            _buildStatListItem(
-              'Confirmed Orders',
-              confirmedOrders.toString(),
-              HugeIcons.strokeRoundedTickDouble03,
-              Colors.green,
-            ),
-            const SizedBox(height: 12),
-            _buildStatListItem(
-              'Draft Orders',
-              draftOrders.toString(),
-              HugeIcons.strokeRoundedDocumentValidation,
-              Colors.orange,
-            ),
-            const SizedBox(height: 12),
-            _buildStatListItem(
-              'Total Amount',
-              totalAmount.toStringAsFixed(2),
-              HugeIcons.strokeRoundedMoneyBag02,
-              Colors.green,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -2901,16 +2714,21 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
     return Column(
       children: [
         _buildCustomerStatisticsSection(),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
         _buildContactInfoExpansionTile(),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
         _buildCompanyInfoExpansionTile(),
         _buildBusinessInfoExpansionTile(),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
         _buildAdditionalInfoExpansionTile(),
       ],
     );
   }
+
+  bool _companyOpen = false;
+  bool _businessOpen = false;
+  bool _additionalOpen = false;
+  bool _contactOpen = false;
 
   Widget _buildCompanyInfoExpansionTile() {
     if (!_isCompany && !isReal(_companyNameController.text)) {
@@ -2936,6 +2754,17 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(16),
             child: ExpansionTile(
+              onExpansionChanged: (open) => setState(() => _companyOpen = open),
+              trailing: HugeIcon(
+                icon: _companyOpen
+                    ? HugeIcons.strokeRoundedArrowUp01
+                    : HugeIcons.strokeRoundedArrowDown01,
+                size: 22,
+                color: isDark ? Colors.white : Colors.black,
+              ),
+              splashColor: Colors.transparent,
+              iconColor: isDark ? Colors.white : Colors.black,
+              collapsedIconColor: isDark ? Colors.white : Colors.black,
               initiallyExpanded: false,
               backgroundColor: isDark ? const Color(0xFF23272E) : Colors.white,
               collapsedBackgroundColor: isDark
@@ -2947,11 +2776,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                 horizontal: 20,
                 vertical: 8,
               ),
-              childrenPadding: const EdgeInsets.only(
-                left: 20,
-                right: 20,
-                bottom: 20,
-              ),
+              childrenPadding: EdgeInsets.zero,
               title: Text(
                 'Company Information',
                 style: TextStyle(
@@ -2961,63 +2786,72 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                 ),
               ),
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildInfoRow(
-                      'Company Name',
-                      _companyNameController.text,
-                      HugeIcons.strokeRoundedBuilding05,
-                    ),
-                    _buildInfoRow(
-                      'VAT Number',
-                      _vatController.text,
-                      HugeIcons.strokeRoundedAccountSetting03,
-                    ),
-                    _buildInfoRow(
-                      'Company Type',
-                      widget.customer?['company_type']?.toString(),
-                      HugeIcons.strokeRoundedCatalogue,
-                    ),
-                    _buildInfoRow(
-                      'Industry',
-                      _industryController.text,
-                      HugeIcons.strokeRoundedWorkHistory,
-                    ),
-                    _buildInfoRow(
-                      'Website',
-                      _websiteController.text,
-                      HugeIcons.strokeRoundedWebDesign02,
-                    ),
-                    _buildInfoRow(
-                      'Email',
-                      _emailController.text,
-                      HugeIcons.strokeRoundedMail01,
-                    ),
-                    _buildInfoRow(
-                      'Phone',
-                      _phoneController.text,
-                      HugeIcons.strokeRoundedCall02,
-                    ),
-                    _buildInfoRow(
-                      'Address',
-                      [
-                        _streetController.text,
-                        _street2Controller.text,
-                        _cityController.text,
-                        _stateController.text,
-                        _zipController.text,
-                        _countryController.text,
-                      ].where((s) => isReal(s)).join(', '),
-                      HugeIcons.strokeRoundedLocation05,
-                    ),
-                  ],
+                _cardDivider(isDark),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildInfoRow(
+                            'Company Name',
+                            _companyNameController.text,
+                            HugeIcons.strokeRoundedBuilding05,
+                          ),
+                          _buildInfoRow(
+                            'VAT Number',
+                            _vatController.text,
+                            HugeIcons.strokeRoundedAccountSetting03,
+                          ),
+                          _buildInfoRow(
+                            'Company Type',
+                            widget.customer?['company_type']?.toString(),
+                            HugeIcons.strokeRoundedCatalogue,
+                          ),
+                          _buildInfoRow(
+                            'Industry',
+                            _industryController.text,
+                            HugeIcons.strokeRoundedWorkHistory,
+                          ),
+                          _buildInfoRow(
+                            'Website',
+                            _websiteController.text,
+                            HugeIcons.strokeRoundedWebDesign02,
+                          ),
+                          _buildInfoRow(
+                            'Email',
+                            _emailController.text,
+                            HugeIcons.strokeRoundedMail01,
+                          ),
+                          _buildInfoRow(
+                            'Phone',
+                            _phoneController.text,
+                            HugeIcons.strokeRoundedCall02,
+                          ),
+                          _buildInfoRow(
+                            'Address',
+                            [
+                              _streetController.text,
+                              _street2Controller.text,
+                              _cityController.text,
+                              _stateController.text,
+                              _zipController.text,
+                              _countryController.text,
+                            ].where((s) => isReal(s)).join(', '),
+                            HugeIcons.strokeRoundedLocation05,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
       ],
     );
   }
@@ -3040,6 +2874,17 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: ExpansionTile(
+          onExpansionChanged: (open) => setState(() => _businessOpen = open),
+          trailing: HugeIcon(
+            icon: _businessOpen
+                ? HugeIcons.strokeRoundedArrowUp01
+                : HugeIcons.strokeRoundedArrowDown01,
+            size: 22,
+            color: isDark ? Colors.white : Colors.black,
+          ),
+          splashColor: Colors.transparent,
+          iconColor: isDark ? Colors.white : Colors.black,
+          collapsedIconColor: isDark ? Colors.white : Colors.black,
           initiallyExpanded: false,
           backgroundColor: isDark ? const Color(0xFF23272E) : Colors.white,
           collapsedBackgroundColor: isDark
@@ -3048,11 +2893,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           shape: const Border(),
           collapsedShape: const Border(),
           tilePadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          childrenPadding: const EdgeInsets.only(
-            left: 20,
-            right: 20,
-            bottom: 20,
-          ),
+          childrenPadding: EdgeInsets.zero,
           title: Text(
             'Business Information',
             style: TextStyle(
@@ -3062,51 +2903,62 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
             ),
           ),
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildInfoRow(
-                  'Salesperson',
-                  _salespersonController.text,
-                  HugeIcons.strokeRoundedUser,
-                ),
-                _buildInfoRow(
-                  'Industry',
-                  _industryController.text,
-                  HugeIcons.strokeRoundedWorkHistory,
-                ),
-                _buildInfoRow(
-                  'Customer Rank',
-                  widget.customer?['customer_rank']?.toString(),
-                  HugeIcons.strokeRoundedRanking,
-                ),
-                _buildInfoRow(
-                  'Payment Terms',
-                  _paymentTermsController.text,
-                  HugeIcons.strokeRoundedInvoice01,
-                ),
-                //   'Credit Limit',
-                // ),
-                _buildInfoRow(
-                  'Currency',
-                  widget.customer?['currency_id'] is List
-                      ? widget.customer!['currency_id'][1]?.toString()
-                      : widget.customer?['currency_id']?.toString(),
-                  HugeIcons.strokeRoundedMoneyExchange03,
-                ),
-                _buildInfoRow(
-                  'Customer Type',
-                  _isCompany ? 'Company' : 'Individual',
-                  HugeIcons.strokeRoundedUser02,
-                ),
-                _buildInfoRow(
-                  'Status',
-                  (widget.customer?['active'] == true) ? 'Active' : 'Inactive',
-                  (widget.customer?['active'] == true)
-                      ? HugeIcons.strokeRoundedTickDouble03
-                      : Icons.cancel_outlined,
-                ),
-              ],
+            _cardDivider(isDark),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildInfoRow(
+                        'Salesperson',
+                        _salespersonController.text,
+                        HugeIcons.strokeRoundedUser,
+                      ),
+                      _buildInfoRow(
+                        'Industry',
+                        _industryController.text,
+                        HugeIcons.strokeRoundedWorkHistory,
+                      ),
+                      _buildInfoRow(
+                        'Customer Rank',
+                        widget.customer?['customer_rank']?.toString(),
+                        HugeIcons.strokeRoundedRanking,
+                      ),
+                      _buildInfoRow(
+                        'Payment Terms',
+                        _paymentTermsController.text,
+                        HugeIcons.strokeRoundedInvoice01,
+                      ),
+                      //   'Credit Limit',
+                      // ),
+                      _buildInfoRow(
+                        'Currency',
+                        widget.customer?['currency_id'] is List
+                            ? widget.customer!['currency_id'][1]?.toString()
+                            : widget.customer?['currency_id']?.toString(),
+                        HugeIcons.strokeRoundedMoneyExchange03,
+                      ),
+                      _buildInfoRow(
+                        'Customer Type',
+                        _isCompany ? 'Company' : 'Individual',
+                        HugeIcons.strokeRoundedUser02,
+                      ),
+                      _buildInfoRow(
+                        'Status',
+                        (widget.customer?['active'] == true)
+                            ? 'Active'
+                            : 'Inactive',
+                        (widget.customer?['active'] == true)
+                            ? HugeIcons.strokeRoundedTickDouble03
+                            : Icons.cancel_outlined,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -3132,6 +2984,17 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: ExpansionTile(
+          onExpansionChanged: (open) => setState(() => _additionalOpen = open),
+          trailing: HugeIcon(
+            icon: _additionalOpen
+                ? HugeIcons.strokeRoundedArrowUp01
+                : HugeIcons.strokeRoundedArrowDown01,
+            size: 22,
+            color: isDark ? Colors.white : Colors.black,
+          ),
+          splashColor: Colors.transparent,
+          iconColor: isDark ? Colors.white : Colors.black,
+          collapsedIconColor: isDark ? Colors.white : Colors.black,
           initiallyExpanded: false,
           backgroundColor: isDark ? const Color(0xFF23272E) : Colors.white,
           collapsedBackgroundColor: isDark
@@ -3140,11 +3003,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           shape: const Border(),
           collapsedShape: const Border(),
           tilePadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          childrenPadding: const EdgeInsets.only(
-            left: 20,
-            right: 20,
-            bottom: 20,
-          ),
+          childrenPadding: EdgeInsets.zero,
           title: Text(
             'Additional Information',
             style: TextStyle(
@@ -3154,42 +3013,55 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
             ),
           ),
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildInfoRow(
-                  'Title',
-                  _selectedTitle,
-                  HugeIcons.strokeRoundedUser,
-                ),
-                _buildInfoRow(
-                  'Language',
-                  _languageController.text,
-                  HugeIcons.strokeRoundedLanguageSquare,
-                ),
-                _buildInfoRow(
-                  'Timezone',
-                  _timezoneController.text,
-                  HugeIcons.strokeRoundedTime04,
-                ),
-                if (widget.customer != null) ...[
-                  _buildInfoRow(
-                    'Created',
-                    _formatDate(widget.customer!['create_date']?.toString()),
-                    HugeIcons.strokeRoundedCalendar03,
-                  ),
-                  _buildInfoRow(
-                    'Last Updated',
-                    _formatDate(widget.customer!['write_date']?.toString()),
-                    HugeIcons.strokeRoundedCalendar01,
+            _cardDivider(isDark),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildInfoRow(
+                        'Title',
+                        _selectedTitle,
+                        HugeIcons.strokeRoundedUser,
+                      ),
+                      _buildInfoRow(
+                        'Language',
+                        _languageController.text,
+                        HugeIcons.strokeRoundedLanguageSquare,
+                      ),
+                      _buildInfoRow(
+                        'Timezone',
+                        _timezoneController.text,
+                        HugeIcons.strokeRoundedTime04,
+                      ),
+                      if (widget.customer != null) ...[
+                        _buildInfoRow(
+                          'Created',
+                          _formatDate(
+                            widget.customer!['create_date']?.toString(),
+                          ),
+                          HugeIcons.strokeRoundedCalendar03,
+                        ),
+                        _buildInfoRow(
+                          'Last Updated',
+                          _formatDate(
+                            widget.customer!['write_date']?.toString(),
+                          ),
+                          HugeIcons.strokeRoundedCalendar01,
+                        ),
+                      ],
+                      _buildInfoRow(
+                        'Notes',
+                        _stripHtml(_commentController.text),
+                        HugeIcons.strokeRoundedNote02,
+                      ),
+                    ],
                   ),
                 ],
-                _buildInfoRow(
-                  'Notes',
-                  _stripHtml(_commentController.text),
-                  HugeIcons.strokeRoundedNote02,
-                ),
-              ],
+              ),
             ),
           ],
         ),
@@ -3222,6 +3094,17 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: ExpansionTile(
+          onExpansionChanged: (open) => setState(() => _contactOpen = open),
+          trailing: HugeIcon(
+            icon: _contactOpen
+                ? HugeIcons.strokeRoundedArrowUp01
+                : HugeIcons.strokeRoundedArrowDown01,
+            size: 22,
+            color: isDark ? Colors.white : Colors.black,
+          ),
+          splashColor: Colors.transparent,
+          iconColor: isDark ? Colors.white : Colors.black,
+          collapsedIconColor: isDark ? Colors.white : Colors.black,
           initiallyExpanded: false,
           backgroundColor: isDark ? const Color(0xFF23272E) : Colors.white,
           collapsedBackgroundColor: isDark
@@ -3230,11 +3113,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
           shape: const Border(),
           collapsedShape: const Border(),
           tilePadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          childrenPadding: const EdgeInsets.only(
-            left: 20,
-            right: 20,
-            bottom: 20,
-          ),
+          childrenPadding: EdgeInsets.zero,
           title: Text(
             'Contact Information',
             style: TextStyle(
@@ -3244,114 +3123,125 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
             ),
           ),
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildInfoRow(
-                  'Phone',
-                  _phoneController.text,
-                  HugeIcons.strokeRoundedCall02,
-                ),
-                _buildInfoRow(
-                  'Mobile',
-                  _mobileController.text,
-                  HugeIcons.strokeRoundedSmartPhone01,
-                ),
-                _buildInfoRow(
-                  'Email',
-                  _emailController.text,
-                  HugeIcons.strokeRoundedMail01,
-                ),
-                _buildInfoRow(
-                  'Website',
-                  _websiteController.text,
-                  HugeIcons.strokeRoundedWebDesign02,
-                ),
-                _buildInfoRow(
-                  'Street',
-                  _streetController.text,
-                  HugeIcons.strokeRoundedLocation05,
-                ),
-                _buildInfoRow(
-                  'Street 2',
-                  _street2Controller.text,
-                  HugeIcons.strokeRoundedLocation04,
-                ),
-                _buildInfoRow(
-                  'City',
-                  _cityController.text,
-                  HugeIcons.strokeRoundedCity03,
-                ),
-                _buildInfoRow(
-                  'State',
-                  _stateController.text,
-                  HugeIcons.strokeRoundedLocation01,
-                ),
-                _buildInfoRow(
-                  'ZIP Code',
-                  _zipController.text,
-                  HugeIcons.strokeRoundedPinCode,
-                ),
-                _buildInfoRow(
-                  'Country',
-                  _countryController.text,
-                  HugeIcons.strokeRoundedGlobal,
-                ),
-                if (widget.customer != null &&
-                    widget.customer!['partner_latitude'] != null &&
-                    widget.customer!['partner_longitude'] != null &&
-                    widget.customer!['partner_latitude'] != 0.0 &&
-                    widget.customer!['partner_longitude'] != 0.0) ...[
-                  const SizedBox(height: 16),
-                  LocationMapWidget(
-                    latitude: (widget.customer!['partner_latitude'] as num)
-                        .toDouble(),
-                    longitude: (widget.customer!['partner_longitude'] as num)
-                        .toDouble(),
-                    customer: widget.customer!,
-                    onOpenMap: () => _openLocation(
-                      lat: (widget.customer!['partner_latitude'] as num)
-                          .toDouble(),
-                      lng: (widget.customer!['partner_longitude'] as num)
-                          .toDouble(),
-                    ),
-                    onCoordinatesRemoved: () {
-                      setState(() {
-                        widget.customer!['partner_latitude'] = 0.0;
-                        widget.customer!['partner_longitude'] = 0.0;
-                      });
-                    },
-                  ),
-                ] else ...[
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.orange[50],
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.orange[200]!),
-                    ),
-                    child: Row(
-                      children: [
-                        HugeIcon(
-                          icon: HugeIcons.strokeRoundedLocationOffline01,
-                          color: Colors.orange[700],
+            _cardDivider(isDark),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildInfoRow(
+                        'Phone',
+                        _phoneController.text,
+                        HugeIcons.strokeRoundedCall02,
+                      ),
+                      _buildInfoRow(
+                        'Mobile',
+                        _mobileController.text,
+                        HugeIcons.strokeRoundedSmartPhone01,
+                      ),
+                      _buildInfoRow(
+                        'Email',
+                        _emailController.text,
+                        HugeIcons.strokeRoundedMail01,
+                      ),
+                      _buildInfoRow(
+                        'Website',
+                        _websiteController.text,
+                        HugeIcons.strokeRoundedWebDesign02,
+                      ),
+                      _buildInfoRow(
+                        'Street',
+                        _streetController.text,
+                        HugeIcons.strokeRoundedLocation05,
+                      ),
+                      _buildInfoRow(
+                        'Street 2',
+                        _street2Controller.text,
+                        HugeIcons.strokeRoundedLocation04,
+                      ),
+                      _buildInfoRow(
+                        'City',
+                        _cityController.text,
+                        HugeIcons.strokeRoundedCity03,
+                      ),
+                      _buildInfoRow(
+                        'State',
+                        _stateController.text,
+                        HugeIcons.strokeRoundedLocation01,
+                      ),
+                      _buildInfoRow(
+                        'ZIP Code',
+                        _zipController.text,
+                        HugeIcons.strokeRoundedPinCode,
+                      ),
+                      _buildInfoRow(
+                        'Country',
+                        _countryController.text,
+                        HugeIcons.strokeRoundedGlobal,
+                      ),
+                      if (widget.customer != null &&
+                          widget.customer!['partner_latitude'] != null &&
+                          widget.customer!['partner_longitude'] != null &&
+                          widget.customer!['partner_latitude'] != 0.0 &&
+                          widget.customer!['partner_longitude'] != 0.0) ...[
+                        const SizedBox(height: 16),
+                        LocationMapWidget(
+                          latitude:
+                              (widget.customer!['partner_latitude'] as num)
+                                  .toDouble(),
+                          longitude:
+                              (widget.customer!['partner_longitude'] as num)
+                                  .toDouble(),
+                          customer: widget.customer!,
+                          onOpenMap: () => _openLocation(
+                            lat: (widget.customer!['partner_latitude'] as num)
+                                .toDouble(),
+                            lng: (widget.customer!['partner_longitude'] as num)
+                                .toDouble(),
+                          ),
+                          onCoordinatesRemoved: () {
+                            setState(() {
+                              widget.customer!['partner_latitude'] = 0.0;
+                              widget.customer!['partner_longitude'] = 0.0;
+                            });
+                          },
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'No valid location coordinates found for this customer. Please geolocate or select the coordinates from map to display the mapview snippet.',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: Colors.orange[900],
-                            ),
+                      ] else ...[
+                        const SizedBox(height: 16),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.orange[50],
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.orange[200]!),
+                          ),
+                          child: Row(
+                            children: [
+                              HugeIcon(
+                                icon: HugeIcons.strokeRoundedLocationOffline01,
+                                color: Colors.orange[700],
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'No valid location coordinates found for this customer. Please geolocate or select the coordinates from map to display the mapview snippet.',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: Colors.orange[900],
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
-                    ),
+                    ],
                   ),
                 ],
-              ],
+              ),
             ),
           ],
         ),
@@ -3511,10 +3401,6 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
             ),
           ],
         ),
-        actionsPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 12,
-        ),
         actions: [
           Row(
             children: [
@@ -3549,9 +3435,6 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                     padding: const EdgeInsets.symmetric(
                       horizontal: 20,
                       vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
                     ),
                     elevation: isDark ? 0 : 3,
                   ),

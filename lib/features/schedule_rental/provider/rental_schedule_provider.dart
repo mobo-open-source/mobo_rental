@@ -1,6 +1,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:mobo_rental/Core/odoo/odoo_compat.dart';
 import 'package:mobo_rental/Core/services/odoo_session_manager.dart';
 import 'package:mobo_rental/features/schedule_rental/model/renatl_shcedule_model.dart';
 import 'package:provider/provider.dart';
@@ -29,7 +30,13 @@ class RentalScheduleProvider extends ChangeNotifier {
   /// Resets the provider to its initial state.
   void resetProvider() {
     selectedMonth = DateTime.now();
-    loading = false;
+    // True, not false — see the matching comment in
+    // ProductProvider.clearData. The schedule screen only refetches when its
+    // list is empty and it is not already loading, checked on its first
+    // build, which runs before that refetch does; false here would render
+    // the empty state for that frame instead. True is this field's own
+    // fresh-provider default.
+    loading = true;
     _items.clear();
     error = null;
 
@@ -78,10 +85,9 @@ class RentalScheduleProvider extends ChangeNotifier {
     try {
       error = null;
 
-      final client = await OdooSessionManager.getClient();
-      final String serverVersionString = client!.sessionId!.serverVersion;
-      // Parse the major version (e.g., 17, 18, 19)
-      final int majorVersion = int.parse(serverVersionString.split('.').first);
+      // The major version (e.g., 17, 18, 19, 20) — through the shared parser,
+      // which reads `19.5a1+e` and `saas~19.5` as well as `17.0`.
+      final int majorVersion = (await OdooCompat.current()).major;
 
       final Map<String, dynamic> readSpecification = {
         'display_name': {},

@@ -8,6 +8,11 @@ class BiometricService {
   static LocalAuthentication? _localAuth;
   static bool _isInitialized = false;
 
+  /// True while the system biometric prompt is on screen. The prompt itself
+  /// backgrounds the app, so lifecycle handling must not treat that as the
+  /// user leaving.
+  static bool isAuthenticating = false;
+
   static Future<void> _ensureInitialized() async {
     if (!_isInitialized) {
       _localAuth = LocalAuthentication();
@@ -35,6 +40,19 @@ class BiometricService {
       return canCheckBiometrics;
     } on PlatformException catch (e) {
       return false;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /// Whether the device can authenticate the user at all, using a biometric
+  /// or the device PIN / pattern / password. False when the phone has no
+  /// screen lock set up, so nothing exists to check against.
+  static Future<bool> isDeviceAuthenticationAvailable() async {
+    try {
+      await _ensureInitialized();
+      if (_localAuth == null) return false;
+      return await _localAuth!.isDeviceSupported();
     } catch (e) {
       return false;
     }
@@ -75,19 +93,25 @@ class BiometricService {
         return false;
       }
 
-      final bool isAvailable = await isBiometricAvailable();
+      final bool isAvailable = await isDeviceAuthenticationAvailable();
       if (!isAvailable) {
         return false;
       }
 
-      final bool didAuthenticate = await _localAuth!.authenticate(
-        localizedReason: reason,
-        options: const AuthenticationOptions(
-          biometricOnly: false, // Allow PIN/Pattern as fallback
-          stickyAuth: true,
-          useErrorDialogs: true,
-        ),
-      );
+      isAuthenticating = true;
+      final bool didAuthenticate;
+      try {
+        didAuthenticate = await _localAuth!.authenticate(
+          localizedReason: reason,
+          options: const AuthenticationOptions(
+            biometricOnly: false, // Allow PIN/Pattern as fallback
+            stickyAuth: true,
+            useErrorDialogs: true,
+          ),
+        );
+      } finally {
+        isAuthenticating = false;
+      }
 
       return didAuthenticate;
     } on PlatformException catch (e) {
