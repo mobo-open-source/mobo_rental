@@ -223,6 +223,7 @@ class MoboGroupedList<T> extends StatelessWidget {
   }
 }
 
+/// The number of entries in a group.
 class _CountPill extends StatelessWidget {
   const _CountPill({required this.count});
 

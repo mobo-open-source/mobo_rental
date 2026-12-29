@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import '../services/connectivity_service.dart';
 
 /// Maps raw Odoo exceptions to user-friendly messages.

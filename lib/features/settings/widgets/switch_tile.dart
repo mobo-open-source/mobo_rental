@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 import '../../../shared/widgets/toggles/mobo_toggle.dart';
 
+/// A setting that is turned on or off.
 class SwitchTile extends StatelessWidget {
   final String title;
   final String subtitle;

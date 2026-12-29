@@ -23,6 +23,7 @@ import '../../../shared/widgets/snackbars/custom_snackbar.dart';
 
 import '../../../shared/widgets/odoo_avatar.dart';
 
+/// Lists the saved accounts, and switches between, adds or removes them.
 class SwitchAccountWidget extends StatelessWidget {
   const SwitchAccountWidget({super.key});
 
@@ -609,7 +610,10 @@ class SwitchAccountWidget extends StatelessWidget {
             password: account['password'] ?? '',
             sessionId: savedSessionId,
           );
-          if (success) {
+          // Only as the account it was saved for.
+          if (success &&
+              '${OdooSessionManager.currentUid}' ==
+                  '${account['userId'] ?? account['id']}') {
             await enforceAccessOrThrow();
             if (context.mounted) {
               Navigator.pop(context);

@@ -1,14 +1,10 @@
 import 'dart:convert';
-import 'dart:io';
-import 'dart:developer';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:mobo_rental/Core/odoo/odoo_compat.dart';
 import 'package:mobo_rental/Core/services/connectivity_service.dart';
-import 'package:mobo_rental/Core/services/session_service.dart';
-import 'package:mobo_rental/shared/widgets/connection_status_widget.dart';
 import 'package:mobo_rental/shared/widgets/dialogs/loading_dialog.dart';
 import 'package:mobo_rental/shared/widgets/forms/custom_dropdown_field.dart';
 import 'package:mobo_rental/shared/widgets/forms/custom_text_field.dart';
@@ -27,6 +23,7 @@ import 'package:mobo_rental/shared/design/mobo_tokens.dart';
 import 'package:provider/provider.dart';
 import 'package:shimmer/shimmer.dart';
 
+/// Form to create a customer or edit an existing one.
 class CustomerFormScreen extends StatefulWidget {
   final Customer? customer;
   final bool isEditing;
@@ -56,7 +53,6 @@ class _CustomerFormScreenState extends State<CustomerFormScreen>
   late TextEditingController _companyNameController;
   late TextEditingController _vatController;
   late TextEditingController _industryController;
-  // late TextEditingController _creditLimitController;
   late TextEditingController _commentController;
 
   bool _isCompany = false;
@@ -479,8 +475,6 @@ class _CustomerFormScreenState extends State<CustomerFormScreen>
             InkWell(
               onTap: () async {
                 Navigator.pop(context);
-                //   context,
-                // ).scanBusinessCard(ImageSource.camera);
               },
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -511,8 +505,6 @@ class _CustomerFormScreenState extends State<CustomerFormScreen>
             InkWell(
               onTap: () async {
                 Navigator.pop(context);
-                //   context,
-                // ).scanBusinessCard(ImageSource.gallery);
               },
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -722,13 +714,6 @@ class _CustomerFormScreenState extends State<CustomerFormScreen>
                                 validator: (v) => null,
                               ),
                               const SizedBox(height: 12),
-                              //   controller: _creditLimitController,
-                              //   labelText: 'Credit Limit',
-                              //   hintText: 'Enter credit limit amount',
-                              //   isDark: isDark,
-                              //   keyboardType: TextInputType.number,
-                              //   validator: (v) => null,
-                              // ),
                               const SizedBox(height: 12),
                               CustomTextField(
                                 controller: _streetController,
@@ -825,21 +810,6 @@ class _CustomerFormScreenState extends State<CustomerFormScreen>
                                 validator: (v) => null,
                               ),
                               const SizedBox(height: 12),
-                              //   value: _selectedTitle,
-                              //   labelText: 'Title',
-                              //   hintText: 'Select title',
-                              //   isDark: isDark,
-                              //   items: formProvider.titleOptions
-                              //       .map(
-                              //         (m) => DropdownMenuItem(
-                              //           value: m['value'],
-                              //           child: Text(m['label']!),
-                              //         ),
-                              //       )
-                              //       .toList(),
-                              //   onChanged: (v) => setState(() => _selectedTitle = v),
-                              //   validator: (v) => null,
-                              // ),
                               const SizedBox(height: 12),
                               CustomDropdownField(
                                 value: _selectedLanguage,

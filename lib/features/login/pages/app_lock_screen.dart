@@ -98,15 +98,10 @@ class _AppLockScreenState extends State<AppLockScreen> {
           Positioned.fill(
             child: Container(
               decoration: BoxDecoration(
-                // color: isDark ? Colors.grey[950] : Colors.grey[50],
                 image: DecorationImage(
                   ///set your login image
                   image: const AssetImage('assets/images/loginbg.png'),
                   fit: BoxFit.cover,
-                  // colorFilter: ColorFilter.mode(
-                  //   isDark
-                  //   BlendMode.dstATop,
-                  // ),
                 ),
               ),
             ),

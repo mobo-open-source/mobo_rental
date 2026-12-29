@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 
 import 'odoo_session_manager.dart';
 

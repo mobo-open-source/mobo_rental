@@ -71,6 +71,7 @@ Widget _totalRow(String label, double amount, bool isDark, bool isBold) {
   );
 }
 
+/// Grey rounded box around a customer field.
 class CustomerDataFeild extends StatelessWidget {
   final Widget child;
   const CustomerDataFeild({super.key, required this.child});

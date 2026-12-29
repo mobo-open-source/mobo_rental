@@ -9,6 +9,7 @@ import 'package:mobo_rental/Core/Widgets/common/textfrom.dart';
 import 'package:provider/provider.dart';
 import 'package:mobo_rental/shared/search/rental_order_search_catalog.dart';
 
+/// One rental order in the list, with its status and amount.
 class RentalOrdersCard extends StatelessWidget {
   final RentalOrderItem item;
   final bool isdark;

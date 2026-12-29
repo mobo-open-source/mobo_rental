@@ -6,7 +6,6 @@ import 'package:odoo_rpc/odoo_rpc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/appsession.dart';
 import '../odoo/odoo_binary.dart';
-import 'odoo_http_client.dart';
 import 'odoo_session_manager.dart';
 import 'secure_storage_service.dart';
 import '../../features/company/isar_database.dart';
@@ -142,7 +141,7 @@ class SessionService extends ChangeNotifier {
           }
         } catch (_) {}
       }
-    } catch (e, stackTrace) {}
+    } catch (e) {}
   }
 
   /// Signs out of the active account only, after the server ended its
@@ -387,10 +386,9 @@ class SessionService extends ChangeNotifier {
         // Create a fresh client scoped to THIS specific session, not the
         // globally active one. This prevents using the wrong user's session
         // when multiple accounts are stored in sequence.
-        final OdooClient client = OdooClient(
+        final OdooClient client = OdooSessionManager.newClient(
           session.serverUrl,
-          sessionId: session.odooSession,
-          httpClient: OdooHttpClient(),
+          session: session.odooSession,
         );
 
         {
@@ -467,7 +465,7 @@ class SessionService extends ChangeNotifier {
           session.userId,
           session.database,
         ),
-        session.sessionId,
+        OdooSessionManager.latestSessionId(session.sessionId),
       );
 
       // Store password with multiple patterns

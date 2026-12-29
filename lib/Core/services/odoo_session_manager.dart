@@ -54,6 +54,27 @@ class OdooSessionManager {
   static const Duration _baseDelay = Duration(milliseconds: 500);
   static const Duration _sessionCacheValidDuration = Duration(minutes: 5);
 
+  /// A client on [session] that stores the ids Odoo rotates it to. Without a
+  /// session it is one to sign in with.
+  static OdooClient newClient(String serverUrl, {OdooSession? session}) {
+    final client = OdooClient(
+      serverUrl,
+      sessionId: session,
+      httpClient: OdooHttpClient(JsonCookiesClient()),
+    );
+    if (session != null) _followRotation(client, session.id);
+    return client;
+  }
+
+  /// Add to every request that sends a session cookie outside the RPC client
+  /// (PDF downloads, raw HTTP). Those responses are never read for a rotated
+  /// cookie, so they must not be the request that triggers Odoo 19's periodic
+  /// rotation: the new id would be lost, and the old one dies two minutes
+  /// later.
+  static const Map<String, String> skipSessionRotationHeader = {
+    'X-Odoo-Skip-Session-Rotation-Interval': '1',
+  };
+
   static Function(AppSessionData)? _onSessionUpdated;
   static Function()? _onSessionCleared;
   static void Function(AppSessionData)? _onSessionRotated;
@@ -107,6 +128,7 @@ class OdooSessionManager {
     _quietDepth = 0;
     _check = null;
     _ending = null;
+    _rotatedIds.clear();
   }
 
   static Future<AppSessionData?> Function({
@@ -191,10 +213,9 @@ class OdooSessionManager {
       await ConnectivityService.instance.ensureInternetOrThrow();
       await ConnectivityService.instance.ensureServerReachable(saved.serverUrl);
 
-      final OdooClient client = OdooClient(
+      final OdooClient client = newClient(
         saved.serverUrl,
-        sessionId: saved.odooSession,
-        httpClient: OdooHttpClient(),
+        session: saved.odooSession,
       );
 
       List<int> allowed = [...saved.allowedCompanyIds];
@@ -263,10 +284,9 @@ class OdooSessionManager {
         await saved.saveToPrefs();
       }
 
-      _client = OdooClient(
+      _client = newClient(
         saved.serverUrl,
-        sessionId: saved.odooSession,
-        httpClient: OdooHttpClient(),
+        session: saved.odooSession,
       );
       _cachedSession = saved;
       _lastAuthTime = DateTime.now();
@@ -331,7 +351,7 @@ class OdooSessionManager {
       rethrow;
     }
 
-    OdooClient client = OdooClient(normalizedUrl, httpClient: OdooHttpClient());
+    OdooClient client = newClient(normalizedUrl);
 
     // Retry authentication on transient failures
     for (int attempt = 1; attempt <= _maxRetries; attempt++) {
@@ -347,17 +367,14 @@ class OdooSessionManager {
           );
           if (adopted == null) return false;
           odooSession = adopted;
-          client = OdooClient(
-            normalizedUrl,
-            sessionId: odooSession,
-            httpClient: OdooHttpClient(),
-          );
+          client = newClient(normalizedUrl, session: odooSession);
         } else {
           odooSession = await client.authenticate(
             database,
             userLogin,
             password,
           );
+          _followRotation(client, odooSession.id);
 
           // First thing once the password is accepted — before companies are
           // read and before this session is cached or saved. `authenticate`
@@ -398,7 +415,8 @@ class OdooSessionManager {
         }
 
         final sessionData = AppSessionData(
-          odooSession: odooSession,
+          // Odoo may have rotated the id on the calls made since.
+          odooSession: _withLatestId(odooSession),
           password: password,
           serverUrl: normalizedUrl,
           database: database,
@@ -525,7 +543,8 @@ class OdooSessionManager {
   /// The signed-in session [sessionId] on [serverUrl], described by Odoo's
   /// `/web/session/get_session_info`, or null when it has no signed-in user.
   ///
-  /// Throws [DatabaseExpiredException] when its database has expired.
+  /// Throws [DatabaseExpiredException] when its database has expired, and
+  /// [ServerUnreachableException] when the server can't tell.
   static Future<OdooSession?> _sessionFromId(
     String serverUrl,
     String sessionId, {
@@ -533,33 +552,15 @@ class OdooSessionManager {
     required String userLogin,
     String? serverVersion,
   }) async {
-    final client = OdooClient(
-      serverUrl,
-      sessionId: OdooSession(
-        id: sessionId,
-        dbName: database,
-        userId: 0,
-        partnerId: 0,
-        companyId: 1,
-        allowedCompanies: [],
-        userLogin: userLogin,
-        userName: '',
-        userLang: 'en_US',
-        userTz: 'UTC',
-        isSystem: false,
-        serverVersion: serverVersion ?? '',
-      ),
-      httpClient: OdooHttpClient(),
-    );
-    final sessionInfo = await client.callRPC(
-      '/web/session/get_session_info',
-      'call',
-      {},
+    final sessionInfo = await sessionInfoOf(
+      serverUrl: serverUrl,
+      sessionId: sessionId,
     );
 
+    // An id that is no longer this database's belongs to somebody else.
     if (sessionInfo == null ||
-        sessionInfo['uid'] == null ||
-        sessionInfo['uid'] == false) {
+        sessionInfo['uid'] is! int ||
+        (sessionInfo['db'] is String && sessionInfo['db'] != database)) {
       return null;
     }
 
@@ -568,6 +569,11 @@ class OdooSessionManager {
     if (DatabaseExpiry.hasExpired(sessionInfo['expiration_date'])) {
       throw const DatabaseExpiredException();
     }
+
+    final userContext = sessionInfo['user_context'];
+    // Odoo sends `false` for a user without a timezone or language.
+    final lang = userContext is Map ? userContext['lang'] : null;
+    final tz = userContext is Map ? userContext['tz'] : null;
 
     return OdooSession(
       id: sessionId,
@@ -578,10 +584,11 @@ class OdooSessionManager {
           : 0,
       userLogin: sessionInfo['username']?.toString() ?? userLogin,
       userName: sessionInfo['name']?.toString() ?? '',
-      userLang: sessionInfo['user_context']?['lang']?.toString() ?? 'en_US',
-      userTz: sessionInfo['user_context']?['tz']?.toString() ?? 'UTC',
+      userLang: lang is String ? lang : 'en_US',
+      userTz: tz is String ? tz : 'UTC',
       isSystem: sessionInfo['is_system'] == true,
-      serverVersion: sessionInfo['server_version']?.toString() ?? '',
+      serverVersion:
+          sessionInfo['server_version']?.toString() ?? serverVersion ?? '',
       companyId: sessionInfo['company_id'] is int
           ? sessionInfo['company_id']
           : 1,
@@ -617,7 +624,7 @@ class OdooSessionManager {
     await ConnectivityService.instance.ensureInternetOrThrow();
     await ConnectivityService.instance.ensureServerReachable(normalizedUrl);
 
-    var client = OdooClient(normalizedUrl, httpClient: OdooHttpClient());
+    var client = newClient(normalizedUrl);
 
     for (int attempt = 1; attempt <= _maxRetries; attempt++) {
       try {
@@ -631,13 +638,10 @@ class OdooSessionManager {
           );
           if (adopted == null) return null;
           odooSession = adopted;
-          client = OdooClient(
-            normalizedUrl,
-            sessionId: odooSession,
-            httpClient: OdooHttpClient(),
-          );
+          client = newClient(normalizedUrl, session: odooSession);
         } else {
           odooSession = await client.authenticate(database, username, password);
+          _followRotation(client, odooSession.id);
 
           // First thing once the password is accepted, before the cached
           // session or client is pointed at this account — so a refused
@@ -648,7 +652,8 @@ class OdooSessionManager {
         }
 
         final sessionData = AppSessionData(
-          odooSession: odooSession,
+          // Odoo may have rotated the id on the calls made since.
+          odooSession: _withLatestId(odooSession),
           password: password,
           serverUrl: normalizedUrl,
           database: database,
@@ -766,7 +771,11 @@ class OdooSessionManager {
     }
   }
 
-  static Future<void> updateSession(AppSessionData newSession) async {
+  static Future<void> updateSession(AppSessionData session) async {
+    // The caller may have held [session] since before Odoo rotated its id.
+    final newSession = session.copyWith(
+      odooSession: _withLatestId(session.odooSession),
+    );
     _cachedSession = newSession;
     await newSession.saveToPrefs();
 
@@ -869,18 +878,28 @@ class OdooSessionManager {
         session.serverUrl,
       );
 
+      // The client being replaced may have followed a rotation on a call made
+      // straight through it; that id is the one the server still knows.
+      final previous = _client;
+      if (previous != null) await _persistRotatedSessionId(previous);
+      // The user may have been signed out while the server was looked up; the
+      // old session must not be saved again.
+      final current = await getCurrentSession();
+      if (current == null) {
+        throw StateError('No Odoo session available. Please login.');
+      }
+
       // Use the stored session to avoid password-based re-authentication which breaks 2FA
-      final client = OdooClient(
-        session.serverUrl,
-        sessionId: session.odooSession,
-        httpClient: OdooHttpClient(),
+      final client = newClient(
+        current.serverUrl,
+        session: current.odooSession,
       );
 
       _client = client;
       _lastAuthTime = DateTime.now();
 
       // Update session expiry locally
-      final updatedSession = session.copyWith(
+      final updatedSession = current.copyWith(
         expiresAt: DateTime.now().add(const Duration(hours: 24)),
       );
       _cachedSession = updatedSession;
@@ -891,15 +910,20 @@ class OdooSessionManager {
       }
 
       return client;
-    } on NoInternetException catch (e) {
-      final client = OdooClient(
-        session.serverUrl,
-        httpClient: OdooHttpClient(),
-      );
-      _client = client;
-      return client;
+    } on NoInternetException {
+      return _uncachedClient(session);
+    } on ServerUnreachableException {
+      return _uncachedClient(session);
     }
   }
+
+  /// Client returned when the reachability probes fail: the request still
+  /// gets to try with the saved session, since an on-premise server can be
+  /// reachable without public internet. Without the session id, Odoo would
+  /// answer it "session expired". Not stored in [_client], so it can't
+  /// outlive the outage.
+  static OdooClient _uncachedClient(AppSessionData session) =>
+      newClient(session.serverUrl, session: session.odooSession);
 
   /// Runs [action] with the active session.
   ///
@@ -917,7 +941,7 @@ class OdooSessionManager {
     Future<T> Function(OdooClient client) action,
   ) async {
     final client = await getClientEnsured();
-    final session = _cachedSession;
+    final account = await getCurrentSession();
     // Read before the call: `odoo_rpc` clears the client's id itself when
     // Odoo answers that the session expired.
     final sessionId = client.sessionId?.id ?? '';
@@ -932,28 +956,31 @@ class OdooSessionManager {
       // Never retried: signing in again would only meet the same expired
       // database.
       if (e is DatabaseExpiredException) rethrow;
+
       if (!_mayBeEndedSession(e)) {
         // The response that failed may still have carried the rotated cookie.
         // Not so for a dead session: its cookie is a new, anonymous one.
         await _persistRotatedSessionId(client);
         rethrow;
       }
-      // A client built while the server was unreachable carries no session,
-      // so its failure says nothing about the user's session.
-      if (sessionId.isEmpty || session == null) rethrow;
-      if ((client.sessionId?.id ?? '') != sessionId &&
-          identical(client, _client)) {
-        // The client dropped its id, or took the anonymous one an HTML answer
-        // set. Built again on the id the call used, which the server is asked
-        // about next: an unreachable server must not leave it without one.
-        _client = OdooClient(
-          session.serverUrl,
-          sessionId: session.odooSession.updateSessionId(sessionId),
-          httpClient: OdooHttpClient(),
-        );
-        _lastAuthTime = DateTime.now();
+
+      // A client built without a session says nothing about the user's.
+      if (sessionId.isEmpty) rethrow;
+
+      // Nor does the session of an account the user has switched away from
+      // while the call ran, and the call is not one to repeat on the new one.
+      if (await _switchedSince(account)) rethrow;
+
+      if ((client.sessionId?.id ?? '').isEmpty && identical(client, _client)) {
+        // The client dropped its id. Whatever the check below finds, even
+        // nothing, the next call needs one built from the stored id.
+        _client = null;
+        _lastAuthTime = null;
       }
-      if (!await _checkSessionOnce(session, sessionId)) {
+
+      // About the id in use now: Odoo may have replaced the one this call
+      // started with, or the user has signed in again since.
+      if (!await _checkSessionOnce(await liveSessionId())) {
         await _endSession();
         throw SessionEndedException();
       }
@@ -1005,11 +1032,10 @@ class OdooSessionManager {
   /// server, or no one signed in, changes nothing.
   static Future<void> verifySession() async {
     try {
-      final session = await getCurrentSession();
-      if (session == null) return;
+      if (await getCurrentSession() == null) return;
       final sessionId = await liveSessionId();
       if (sessionId.isEmpty) return;
-      if (!await _checkSessionOnce(session, sessionId)) await _endSession();
+      if (!await _checkSessionOnce(sessionId)) await _endSession();
     } catch (_) {
       // Unreachable is not ended; the next call will tell.
     }
@@ -1021,45 +1047,179 @@ class OdooSessionManager {
   static bool _mayBeEndedSession(Object e) =>
       e is OdooSessionExpiredException ||
       e is FormatException ||
-      _isAuthError(e);
+      _isAuthError(e) ||
+      _isNotFound(e);
 
-  static Future<bool> _checkSessionOnce(
-    AppSessionData session,
-    String sessionId,
-  ) => _check ??= _sessionStillValid(
-    session,
-    sessionId,
-  ).whenComplete(() => _check = null);
+  /// Whether [e] is Odoo's JSON "404 Not Found" (`werkzeug.exceptions.NotFound`).
+  /// Once `db_name` moves the server to another database, the old session
+  /// names no database, so Odoo finds no route for the call and answers 404
+  /// instead of "session expired". A genuine 404 passes the session check
+  /// and is thrown as before.
+  static bool _isNotFound(Object e) {
+    if (e is! OdooException) return false;
+    final text = e.toString();
+    return text.contains('werkzeug.exceptions.NotFound') ||
+        text.contains('404 Not Found');
+  }
 
-  /// Asks Odoo who [sessionId] belongs to.
-  ///
-  /// Throws when the server cannot be reached; any answer that is not
-  /// [session]'s user on a live session means the session is gone.
-  static Future<bool> _sessionStillValid(
-    AppSessionData session,
-    String sessionId,
-  ) async {
-    final client = OdooClient(
-      session.serverUrl,
-      sessionId: _bareSession(sessionId, session.database),
-      httpClient: OdooHttpClient(),
+  static Future<bool> _checkSessionOnce(String sessionId) => _check ??=
+      _sessionStillValid(sessionId).whenComplete(() => _check = null);
+
+  /// Whether [sessionId] is still the signed-in user's session. Throws when
+  /// that can't be told (see [sessionInfoOf]).
+  static Future<bool> _sessionStillValid(String sessionId) async {
+    final session = await getCurrentSession();
+    if (session == null) return false;
+    final info = await sessionInfoOf(
+      serverUrl: session.serverUrl,
+      sessionId: sessionId,
     );
+    // The answer is about the account that was in use when it was asked for.
+    if (await _switchedSince(session)) throw _serverFailed();
+    final uid = info?['uid'];
+    if (uid is int && uid > 0 && uid == session.userId) return true;
+    // Nor does it say anything about an id that has replaced this one since.
+    if (await liveSessionId() != sessionId) throw _serverFailed();
+    return false;
+  }
+
+  /// Whether the user has switched accounts since [before] was the one in use.
+  static Future<bool> _switchedSince(AppSessionData? before) async {
+    final now = await getCurrentSession();
+    return before != null &&
+        now != null &&
+        (now.userId != before.userId ||
+            now.database != before.database ||
+            now.serverUrl != before.serverUrl);
+  }
+
+  /// What Odoo at [serverUrl] says of [sessionId], or null once it no longer
+  /// has that session: its session-expired fault, or a 404 for a database it
+  /// no longer serves.
+  ///
+  /// Throws when that can't be told: the server cannot be reached, a proxy or
+  /// Wi-Fi login page answers in its place, or Odoo reports a fault of its
+  /// own. None of those ends a session.
+  static Future<Map<String, dynamic>?> sessionInfoOf({
+    required String serverUrl,
+    required String sessionId,
+  }) async {
+    final server = Uri.parse(Uri.parse(serverUrl).origin);
+    final client = OdooHttpClient();
     try {
-      final info = await client.callRPC(
-        '/web/session/get_session_info',
-        'call',
-        <String, dynamic>{},
-      );
-      final uid = info is Map ? info['uid'] : null;
-      return uid is int && uid > 0 && uid == session.userId;
-    } on OdooException {
-      return false;
-    } on FormatException {
-      return false;
+      var response = await _askForSession(client, server, sessionId);
+      if (response.statusCode == 404) {
+        // Odoo 16 and later also answer 404 while PostgreSQL is down. Asked
+        // again after the health check, in case it came back in between.
+        await _checkDatabaseServer(client, server);
+        response = await _askForSession(client, server, sessionId);
+        if (response.statusCode == 404) return null;
+      }
+      if (response.statusCode != 200) throw _serverFailed();
+
+      dynamic answer;
+      try {
+        answer = jsonDecode(response.body);
+      } on FormatException {
+        throw _serverFailed();
+      }
+      final error = answer is Map ? answer['error'] : null;
+      if (error is Map && (error['code'] == 100 || error['code'] == 404)) {
+        return null;
+      }
+      final result = answer is Map ? answer['result'] : null;
+      if (result is! Map) throw _serverFailed();
+      return Map<String, dynamic>.from(result);
     } finally {
       client.close();
     }
   }
+
+  static Future<http.Response> _askForSession(
+    http.Client client,
+    Uri server,
+    String sessionId,
+  ) => client
+      .post(
+        server.replace(path: '/web/session/get_session_info'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Cookie': 'session_id=$sessionId',
+          'ngrok-skip-browser-warning': 'true',
+          ...skipSessionRotationHeader,
+        },
+        body: jsonEncode({
+          'jsonrpc': '2.0',
+          'method': 'call',
+          'params': const {},
+        }),
+      )
+      .timeout(const Duration(seconds: 20));
+
+  /// Throws while Odoo at [server] reports that it can't reach PostgreSQL, and
+  /// while it is not Odoo that answers: a proxy or tunnel can give a 404 for
+  /// every page as long as Odoo is stopped.
+  ///
+  /// Odoo 15 and older have no health page (404), but they end the session
+  /// themselves when PostgreSQL is down.
+  static Future<void> _checkDatabaseServer(
+    http.Client client,
+    Uri server,
+  ) async {
+    final health = await client
+        .get(
+          server.replace(
+            path: '/web/health',
+            queryParameters: const {'db_server_status': '1'},
+          ),
+        )
+        .timeout(const Duration(seconds: 20));
+    if (health.statusCode == 200 && _isHealthAnswer(health.body)) return;
+    if (health.statusCode == 404 && await _odooAnswers(client, server)) return;
+    throw _serverFailed();
+  }
+
+  /// Whether [body] is Odoo's health answer. A website that answers in Odoo's
+  /// place can give a 200 for every address.
+  static bool _isHealthAnswer(String body) {
+    try {
+      final answer = jsonDecode(body);
+      return answer is Map && answer['status'] != null;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  /// Whether Odoo itself answers at [server]: every version older than the
+  /// health page has this one, with or without a database.
+  static Future<bool> _odooAnswers(http.Client client, Uri server) async {
+    final response = await client
+        .post(
+          server.replace(path: '/web/webclient/version_info'),
+          headers: {
+            'Content-Type': 'application/json',
+            'ngrok-skip-browser-warning': 'true',
+          },
+          body: jsonEncode({
+            'jsonrpc': '2.0',
+            'method': 'call',
+            'params': const {},
+          }),
+        )
+        .timeout(const Duration(seconds: 20));
+    try {
+      final answer = jsonDecode(response.body);
+      final result = answer is Map ? answer['result'] : null;
+      return result is Map && result['server_version'] != null;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  static ServerUnreachableException _serverFailed() =>
+      ServerUnreachableException(
+        'Unable to connect to the server. It may be offline or restarting.',
+      );
 
   /// An [OdooSession] carrying only what a request needs: its id.
   static OdooSession _bareSession(String sessionId, String database) =>
@@ -1080,7 +1240,11 @@ class OdooSessionManager {
 
   static Future<void> _endSession() {
     if (_quietDepth > 0) return Future.value();
+    // The session that ended is an account's still being checked, not the one
+    // the user is signed in to: whoever is adding it gets the exception.
+    if (_suspendPersistence) return Future.value();
     return _ending ??= Future(() async {
+      if (await getCurrentSession() == null) return;
       await onSessionEnded?.call();
     }).whenComplete(() => _ending = null);
   }
@@ -1107,13 +1271,34 @@ class OdooSessionManager {
   }
 
   /// The id the server accepts for the active session now: the live client's
-  /// when it has one, else the stored one.
+  /// when it belongs to the signed-in user, else the stored one.
   static Future<String> liveSessionId() async {
-    final session = _cachedSession ?? await getCurrentSession();
+    final session = await getCurrentSession();
     if (session == null) return '';
-    final live = _client?.sessionId?.id ?? '';
-    return live.isNotEmpty ? live : session.sessionId;
+    final live = _client?.sessionId;
+    if (live != null && live.id.isNotEmpty && live.userId == session.userId) {
+      return live.id;
+    }
+    return session.sessionId;
   }
+
+  /// The ids Odoo has replaced since the app started, and what with. A session
+  /// held on to since before (the one to go back to when an account is
+  /// refused) still carries the old one.
+  static final Map<String, String> _rotatedIds = {};
+
+  /// [session] under the id Odoo last rotated it to.
+  static OdooSession _withLatestId(OdooSession session) {
+    var id = session.id;
+    for (var next = _rotatedIds[id]; next != null; next = _rotatedIds[id]) {
+      id = next;
+    }
+    return id == session.id ? session : session.updateSessionId(id);
+  }
+
+  /// The id Odoo last rotated [sessionId] to.
+  static String latestSessionId(String sessionId) =>
+      _withLatestId(_bareSession(sessionId, '')).id;
 
   /// Stores the session id the server rotated to, so the next client built,
   /// the next launch, a switch back to this account and logout use an id the
@@ -1123,31 +1308,72 @@ class OdooSessionManager {
   /// Only the id changes, so nothing that keys on the account ([accountKey])
   /// reloads.
   static Future<void> _persistRotatedSessionId(OdooClient client) async {
+    final live = client.sessionId;
+    final cached = _cachedSession;
+    if (live == null || live.id.isEmpty || cached == null) return;
+    // The account may have been switched while the request was in flight;
+    // only the one this client was built for may have its id replaced.
+    if (!identical(client, _client) || live.userId != cached.userId) return;
+    await _replaceSessionId(cached.sessionId, live);
+  }
+
+  /// Stores the ids Odoo rotates [client]'s session to, starting from [id],
+  /// as they arrive: also from calls made straight through the client, and
+  /// from clients that are not kept ([_uncachedClient]).
+  static void _followRotation(OdooClient client, String id) {
+    var stored = id;
+    client.sessionStream.listen((_) {
+      // Empty by now if that answer said the session expired: the cookie it
+      // came with is a new, anonymous one.
+      final live = client.sessionId;
+      if (live == null || live.id.isEmpty || live.id == stored) return;
+      final previous = stored;
+      stored = live.id;
+      unawaited(_replaceSessionId(previous, live));
+    });
+  }
+
+  /// Puts [live]'s id wherever [previousId] is stored: the active session and
+  /// the saved accounts.
+  static Future<void> _replaceSessionId(
+    String previousId,
+    OdooSession live,
+  ) async {
+    final id = live.id;
+    if (previousId.isEmpty || id == previousId) return;
     try {
-      final liveId = client.sessionId?.id ?? '';
-      if (liveId.isEmpty || !identical(client, _client)) return;
-
-      final session = _cachedSession;
-      if (session == null || session.sessionId == liveId) return;
-
-      final rotated = session.copyWith(
-        odooSession: session.odooSession.updateSessionId(liveId),
-      );
-      _cachedSession = rotated;
-      // A provisional session is written by its commit, with this id.
-      if (!_suspendPersistence) {
-        final storage = SecureStorageService.instance;
-        await storage.storeSessionId(
-          SecureStorageService.currentSessionKey,
-          liveId,
+      _rotatedIds[previousId] = id;
+      final cached = _cachedSession;
+      AppSessionData? rotated;
+      if (cached != null && cached.sessionId == previousId) {
+        rotated = cached.copyWith(
+          odooSession: cached.odooSession.updateSessionId(id),
         );
-        await storage.storeSessionId(
+        _cachedSession = rotated;
+      }
+      if (_client?.sessionId?.id == previousId) {
+        // Another client followed the rotation. The kept one must not put the
+        // old id back ([_persistRotatedSessionId]).
+        _client = null;
+        _lastAuthTime = null;
+      }
+      // Compared first, so an account still being checked, whose id is not
+      // stored yet, is not written here.
+      final storage = SecureStorageService.instance;
+      for (final key in [
+        SecureStorageService.currentSessionKey,
+        SecureStorageService.accountSessionKey(live.userId, live.dbName),
+        if (cached != null)
           SecureStorageService.accountSessionKey(
-            rotated.userId,
-            rotated.database,
+            cached.userId,
+            cached.database,
           ),
-          liveId,
-        );
+      ]) {
+        if (await storage.getSessionId(key) == previousId) {
+          await storage.storeSessionId(key, id);
+        }
+      }
+      if (rotated != null && !_suspendPersistence) {
         _onSessionRotated?.call(rotated);
       }
     } catch (_) {}
@@ -1244,13 +1470,14 @@ class OdooSessionManager {
     }
 
     final headers = {
-      'Cookie': 'session_id=${session.sessionId}',
+      'Cookie': 'session_id=${await liveSessionId()}',
       'Content-Type': 'application/json',
       'Accept':
           'application/pdf,application/octet-stream,application/json;q=0.9,*/*;q=0.8',
       'X-Requested-With': 'XMLHttpRequest',
       'Referer': '${session.serverUrl}/web',
       'User-Agent': DeviceUserAgent.value,
+      ...skipSessionRotationHeader,
     };
 
     http.Response? lastResponse;
@@ -1274,7 +1501,7 @@ class OdooSessionManager {
         if (isHtml && attempt < _maxRetries) {
           // A page where data was due: the server settles whether the
           // session was ended, not a password sign-in.
-          if (!await _checkSessionOnce(session, await liveSessionId())) {
+          if (!await _checkSessionOnce(await liveSessionId())) {
             await _endSession();
             throw SessionEndedException();
           }

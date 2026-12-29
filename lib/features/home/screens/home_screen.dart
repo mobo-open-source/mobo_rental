@@ -22,13 +22,13 @@ import 'package:mobo_rental/features/routing/page_transition.dart';
 import 'package:mobo_rental/features/schedule_rental/provider/rental_schedule_provider.dart';
 import 'package:mobo_rental/features/schedule_rental/screens/scheduled_rental.dart';
 import 'package:mobo_rental/features/home/widgets/floating_action_widgets.dart';
-import 'package:mobo_rental/Core/Widgets/common/textfrom.dart';
 import 'package:provider/provider.dart';
 import 'package:shimmer/shimmer.dart';
 import '../../../Core/services/review_service.dart';
 import '../../../shared/widgets/odoo_avatar.dart';
 import '../../../Core/Widgets/app_update_alert.dart';
 
+/// The signed-in shell: the bottom navigation bar and the main tabs.
 class HomeScreen extends StatefulWidget {
   final int initialIndex;
   final bool isTest;
@@ -202,7 +202,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
-        // floatingActionButton: buildFab(bottomNavProvider.index),
       ),
     );
   }

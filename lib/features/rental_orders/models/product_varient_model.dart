@@ -1,3 +1,4 @@
+/// A product variant with its price, stock and taxes.
 class ProductVariantModel {
   final int id;
   final String name;

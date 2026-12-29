@@ -72,9 +72,6 @@ class CommonDialog extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: primary.withOpacity(0.08),
                       borderRadius: BorderRadius.circular(30),
-                      // border: Border.all(
-                      //   color: (destructivePrimary ? Colors.red : primary).withOpacity(0.2),
-                      // ),
                     ),
                     child: HugeIcon(icon: icon!, size: 26, color: primary),
                   ),

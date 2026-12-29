@@ -3,7 +3,6 @@ import 'package:mobo_rental/Core/odoo/odoo_calls.dart';
 import 'package:mobo_rental/Core/odoo/odoo_compat.dart';
 import 'package:mobo_rental/Core/services/odoo_session_manager.dart';
 import 'package:mobo_rental/Core/services/review_service.dart';
-import 'package:mobo_rental/features/customer/providers/cusyomer_field_get_service.dart';
 import 'package:mobo_rental/shared/search/customer_search_catalog.dart';
 import 'package:mobo_rental/shared/search/mobo_search_catalog.dart';
 
@@ -259,68 +258,7 @@ class CustomerProvider extends ChangeNotifier {
 
     return fields;
   }
-  //   try {
 
-  //       'model': 'res.partner',
-  //       'method': 'search_count',
-  //       'args': [domain],
-  //       'kwargs': {},
-  //     });
-
-  //       'model': 'res.partner',
-  //       'method': 'fields_get',
-  //       'args': [],
-  //       'kwargs': {},
-  //     });
-
-  //       'model': 'res.partner',
-  //       'method': 'search_read',
-  //       'args': [domain],
-  //       'kwargs': {
-  //         'fields': [
-  //           'name',
-  //           'email',
-  //           'phone',
-  //           'vat',
-  //           'street',
-  //           'street2',
-  //           'city',
-  //           'zip',
-  //           'website',
-  //           'comment',
-  //           'function',
-  //           // 'credit_limit',
-  //           'industry_id',
-  //           'company_name',
-  //           'lang',
-  //           'tz',
-  //           'user_id',
-  //           'property_payment_term_id',
-  //           'country_id',
-  //           'state_id',
-  //           'image_128',
-  //           'customer_rank',
-  //           'supplier_rank',
-  //           'is_company',
-  //           'create_date',
-  //           'write_date',
-  //           'currency_id',
-  //           'active',
-  //           // 'total_invoiced',
-  //           // 'credit',
-  //           // 'debit',
-  //           'partner_latitude',
-  //           'partner_longitude',
-  //         ],
-  //         'offset': offset,
-  //         'limit': _limit,
-  //         'order': 'name asc',
-  //       },
-  //     });
-
-  //     } else {
-  //   } catch (e) {
-  //   } finally {
   /// Fetches customers from Odoo with optional [offset] and [search] query.
   Future<void> loadCustomers({int offset = 0, String search = ''}) async {
     // Ensure permissions are loaded before fetching data if they haven't been already
@@ -380,50 +318,6 @@ class CustomerProvider extends ChangeNotifier {
       notifyListeners();
     }
   }
-  //   try {
-
-  //     // Fetch field metadata
-  //       'model': 'res.partner',
-  //       'method': 'fields_get',
-  //       'args': [],
-  //       'kwargs': {
-  //         'attributes': ['store', 'type'],
-  //       },
-  //     });
-
-  //     // Get safe fields using the filter service
-
-  //       // Use the service to filter out problematic fields
-  //         fieldsResult,
-  //         includeBinary: true, // Skip binary fields (images)
-  //         includeRelational: true, // Include one2many/many2many
-
-  //       // Optional: Log problematic fields for debugging
-  //         fieldsResult,
-
-  //     } else {
-  //       // Fallback
-
-  //       'model': 'res.partner',
-  //       'method': 'search_count',
-  //       'args': [domain],
-  //       'kwargs': {},
-  //     });
-
-  //       'model': 'res.partner',
-  //       'method': 'search_read',
-  //       'args': [domain],
-  //       'kwargs': {
-  //         'offset': offset,
-  //         'limit': _limit,
-  //         'order': 'name asc',
-  //         'fields': fields,
-  //       },
-  //     });
-
-  //     } else {
-  //   } catch (e) {
-  //   } finally {
 
   // ==========================================
   // GROUPING LOGIC (SILVER BULLET FIX)
@@ -657,39 +551,6 @@ class CustomerProvider extends ChangeNotifier {
         ],
         'kwargs': {
           'fields': [
-            // 'name',
-            // 'email',
-            // 'phone',
-            // 'vat',
-            // 'street',
-            // 'street2',
-            // 'city',
-            // 'zip',
-            // 'website',
-            // 'comment',
-            // 'function',
-            // // 'credit_limit',
-            // 'industry_id',
-            // 'parent_id',
-            // 'lang',
-            // 'tz',
-            // 'user_id',
-            // 'property_payment_term_id',
-            // 'country_id',
-            // 'state_id',
-            // 'image_128',
-            // 'customer_rank',
-            // 'supplier_rank',
-            // 'is_company',
-            // 'create_date',
-            // 'write_date',
-            // 'currency_id',
-            // 'active',
-            // 'total_invoiced',
-            // 'credit',
-            // 'debit',
-            // 'partner_latitude',
-            // 'partner_longitude',
           ],
         },
       });

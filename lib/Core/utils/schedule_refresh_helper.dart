@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:mobo_rental/features/schedule_rental/provider/rental_schedule_provider.dart';
 
+/// Refreshes the rental schedule from anywhere in the app.
 extension ScheduleRefresh on BuildContext {
   /// Refetches the rental schedule (Gantt view) for its currently selected
   /// month.

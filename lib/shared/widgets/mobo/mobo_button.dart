@@ -19,6 +19,7 @@ enum MoboButtonVariant {
   outlined,
 }
 
+/// The app's standard button, with variants and a loading state.
 class MoboButton extends StatelessWidget {
   const MoboButton({
     super.key,

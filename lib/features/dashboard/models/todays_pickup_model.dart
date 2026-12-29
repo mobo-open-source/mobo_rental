@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 
+/// An order that is due for pickup today.
 class TodaysPickUpItem {
   final int orderId;
   final String customer;

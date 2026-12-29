@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 
+/// Explains that the phone is offline or the server unreachable, with a
+/// retry button.
 class ConnectionStatusWidget extends StatelessWidget {
   final bool serverUnreachable;
   final VoidCallback? onRetry;

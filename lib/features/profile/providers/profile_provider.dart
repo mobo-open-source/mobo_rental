@@ -12,6 +12,7 @@ import '../../../Core/services/session_service.dart';
 import '../../../Core/utils/base64_utils.dart';
 import '../../login/services/odoo_server_database.dart';
 
+/// Loads the user's profile and saves the changes made to it.
 class ProfileProvider extends ChangeNotifier {
   bool _isLoading = true;
   Map<String, dynamic>? _userData;

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:mobo_rental/Core/utils/constants/colors.dart';
 
+/// Full-width button used on the sign-in forms.
 class SignInButton extends StatelessWidget {
   final VoidCallback ontap;
   final String text;

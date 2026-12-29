@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:odoo_rpc/odoo_rpc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -188,7 +187,7 @@ class AppSessionData {
       userTz: 'UTC',
       isSystem: false,
       dbName: database! ,
-      serverVersion: serverVersion!,
+      serverVersion: serverVersion ?? '',
     );
 
     return AppSessionData(

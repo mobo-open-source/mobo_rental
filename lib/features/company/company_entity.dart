@@ -1,6 +1,7 @@
 import 'package:isar_community/isar.dart';
 part 'company_entity.g.dart';
 
+/// A company as it is stored on the device.
 @Collection()
 class CompanyEntity {
   Id id = Isar.autoIncrement; // local id

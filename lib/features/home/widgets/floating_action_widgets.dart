@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:mobo_rental/features/rental_orders/providers/create_rental_provider.dart';
 import 'package:mobo_rental/features/rental_orders/screens/create_rental_order.dart';
-import 'package:mobo_rental/Core/utils/constants/colors.dart';
 import 'package:mobo_rental/Core/Widgets/common/textfrom.dart';
 import 'package:flutter_speed_dial/flutter_speed_dial.dart';
 
 import 'package:provider/provider.dart';
 
+/// Label next to a floating action button.
 class floatingActionText extends StatelessWidget {
   final String title;
   const floatingActionText({super.key, required this.title});

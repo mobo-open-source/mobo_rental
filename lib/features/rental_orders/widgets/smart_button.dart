@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 
+/// What can be done with a rental order from its menu.
 enum RentalSmartAction {
   confirmOrder,
   returnOrder,
@@ -12,6 +13,7 @@ enum RentalSmartAction {
   shareViaWhatsapp,
 }
 
+/// Menu with the actions that fit the order's status.
 class SmartButton extends StatelessWidget {
   final String state;
   final bool isRental;

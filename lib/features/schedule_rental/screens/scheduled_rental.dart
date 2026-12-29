@@ -3,9 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:intl/intl.dart';
 import 'package:mobo_rental/shared/widgets/mobo/mobo_list_empty_state.dart';
-import 'package:mobo_rental/Core/Widgets/common/text_styles.dart';
-import 'package:mobo_rental/features/dashboard/providers/user_provider.dart';
-import 'package:mobo_rental/features/products/widgets/permission_error_view.dart';
 import 'package:mobo_rental/features/schedule_rental/model/renatl_shcedule_model.dart';
 import 'package:mobo_rental/features/schedule_rental/provider/rental_schedule_provider.dart';
 import 'package:mobo_rental/features/schedule_rental/widgets/shimmer.dart';
@@ -13,6 +10,7 @@ import 'package:provider/provider.dart';
 
 import '../../../shared/widgets/empty_state.dart';
 
+/// The rental schedule by product and day.
 class ScheduledRental extends StatefulWidget {
   const ScheduledRental({super.key});
 

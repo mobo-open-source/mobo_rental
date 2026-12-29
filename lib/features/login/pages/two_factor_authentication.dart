@@ -513,7 +513,7 @@ class _TotpPageState extends State<TotpPage> {
     await prefs.remove('logoutAction');
     await SecureStorageService.instance.storeSessionId(
       SecureStorageService.currentSessionKey,
-      sessionId,
+      OdooSessionManager.latestSessionId(sessionId),
     );
     await prefs.remove('sessionId');
     await prefs.setString('username', widget.username);

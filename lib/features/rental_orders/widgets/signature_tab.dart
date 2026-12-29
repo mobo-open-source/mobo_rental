@@ -9,6 +9,7 @@ import 'package:mobo_rental/features/rental_orders/widgets/signature_capture_dia
 import 'package:mobo_rental/features/rental_orders/providers/rental_order_provider.dart';
 import 'package:mobo_rental/shared/widgets/pickers/mobo_date_picker.dart';
 
+/// Shows the customer's signature on an order, or lets them sign it.
 class SignatureTab extends StatefulWidget {
   final int orderID;
   final String? existingSignedBy;

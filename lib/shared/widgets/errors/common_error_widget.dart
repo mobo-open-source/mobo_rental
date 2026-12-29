@@ -88,19 +88,7 @@ class CommonErrorWidget extends StatelessWidget {
       return EmptyState(
         title: title,
         subtitle: message,
-        lottieAsset:
-            _getAnimationUrl(), // This returns a URL, EmptyState expects an asset path or we need to update EmptyState to support URLs or handle this.
-        // Wait, EmptyState takes lottieAsset (String). CommonErrorWidget uses Lottie.network.
-        // I need to check if EmptyState supports network URLs or if I should update it.
-        // EmptyState uses Lottie.asset.
-        // I should probably update EmptyState to support both or just use assets.
-        // The CommonErrorWidget uses Lottie.network with hardcoded URLs.
-        // I should probably stick to what CommonErrorWidget does for now but maybe just use the design of EmptyState?
-        // Let's look at EmptyState again. It uses Lottie.asset.
-        // I will update CommonErrorWidget to use local assets if possible, or just keep it as is but make sure "No Data" uses EmptyState if I can provide a local asset.
-        // Since I don't have local assets for all these, I will leave CommonErrorWidget mostly alone but make sure it's used correctly.
-        // actually, the user said "use EmptyState widget as common page view properly".
-        // I'll update ViewStockScreen first.
+        lottieAsset: _getAnimationUrl(),
       );
     }
 
@@ -309,8 +297,10 @@ class CommonErrorWidget extends StatelessWidget {
   }
 }
 
+/// What went wrong; decides the look and text of the error screen.
 enum ErrorType { moduleNotInstalled, network, server, noData, general }
 
+/// Colours, icon and text of one [ErrorType].
 class _ErrorConfig {
   final Color primaryColor;
   final Color backgroundColor;

@@ -122,6 +122,21 @@ void main() {
       });
     });
 
+    test('a 404 page while the database server is down keeps the user in', () {
+      return online(() async {
+        await login();
+        server.callKw = _Answer.notFoundPage;
+        server.sessionInfo = _Answer.notFoundPage;
+        server.healthy = false;
+
+        await expectLater(
+          readUser(),
+          throwsA(isA<ServerUnreachableException>()),
+        );
+        expect(endedCalls, 0);
+      });
+    });
+
     test('concurrent failures ask the server once and sign out once', () {
       return online(() async {
         await login();
@@ -334,6 +349,9 @@ class _Server {
   _Answer sessionInfo = _Answer.ok;
   _Answer destroy = _Answer.ok;
 
+  /// Whether `/web/health` says the server and its database are up.
+  bool healthy = true;
+
   /// `Set-Cookie` header to attach to `call_kw` answers.
   String? setCookie;
 
@@ -351,6 +369,11 @@ class _Server {
     }
     if (path == '/web/session/get_session_info') {
       return _answer(sessionInfo, {'uid': 7, 'db': 'prod'});
+    }
+    if (path == '/web/health') {
+      return healthy
+          ? _json({'status': 'pass'})
+          : http.Response('Database down', 500);
     }
     if (path.startsWith('/web/dataset/call_kw')) {
       final answer = callKw;

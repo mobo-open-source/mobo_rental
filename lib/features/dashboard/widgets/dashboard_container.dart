@@ -5,6 +5,7 @@ import 'package:shimmer/shimmer.dart';
 
 import 'dashboard_card_style.dart';
 
+/// Greets the user by name on the dashboard.
 class GreetingContainer extends StatelessWidget {
   final UserProvider userProvider;
   final bool? isLoading;

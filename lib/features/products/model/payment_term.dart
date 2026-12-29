@@ -1,3 +1,4 @@
+/// A payment term from Odoo.
 class PaymentTerm {
   final int id;
   final String name;

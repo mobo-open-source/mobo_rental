@@ -3,8 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:mobo_rental/features/customer/providers/customer_form_provider.dart';
 import 'package:mobo_rental/features/customer/providers/customer_provider.dart';
-import 'package:mobo_rental/features/home/provider/company_provider.dart';
-import 'package:mobo_rental/app_entry.dart';
 import 'package:mobo_rental/Core/providers/logout_view_model.dart';
 import 'package:mobo_rental/Core/services/device_user_agent.dart';
 import 'package:mobo_rental/Core/services/odoo_session_manager.dart';
@@ -26,16 +24,13 @@ import 'package:mobo_rental/features/home/provider/navigation_provider.dart';
 import 'package:mobo_rental/features/rental_orders/providers/rental_order_provider.dart';
 import 'package:mobo_rental/features/dashboard/providers/dashboard_provider.dart';
 import 'package:mobo_rental/features/dashboard/providers/user_provider.dart';
-import 'package:mobo_rental/features/dashboard/screens/dashboard_screen.dart';
 import 'package:mobo_rental/features/home/screens/home_screen.dart';
 import 'package:mobo_rental/features/schedule_rental/provider/rental_schedule_provider.dart';
 import 'package:mobo_rental/features/splash_screen/splash_screen.dart';
-import 'package:mobo_rental/Core/utils/constants/colors.dart';
 import 'package:mobo_rental/Core/utils/constants/theme/app_theme.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'Core/navigation/global_keys.dart';
-import 'Core/services/review_service.dart';
 
 /// The entry point of the Mobo Rental application.
 ///

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:mobo_rental/features/rental_orders/models/rental_order_item.dart';
-import 'package:mobo_rental/features/dashboard/models/todays_pickup_model.dart';
 import 'package:mobo_rental/Core/Widgets/common/textfrom.dart';
 import 'package:mobo_rental/shared/search/rental_order_search_catalog.dart';
 
+/// One rental order on the dashboard, with its status.
 class DashboardCard extends StatelessWidget {
   final RentalOrderItem item;
 

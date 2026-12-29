@@ -2,6 +2,7 @@ import 'package:isar_community/isar.dart';
 import 'package:mobo_rental/features/company/company_entity.dart';
 import 'package:mobo_rental/features/company/isar_database.dart';
 
+/// Keeps the user's companies on the device for use without a connection.
 class CompanyLocalDataSource {
   const CompanyLocalDataSource();
 

@@ -1,3 +1,4 @@
+/// A customer with all the fields of the customer form.
 class Customer {
   final int? id;
   final String name;

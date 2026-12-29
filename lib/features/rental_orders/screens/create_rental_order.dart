@@ -1,20 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_typeahead/flutter_typeahead.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:mobo_rental/shared/widgets/dialogs/common_dialog.dart';
 import 'package:mobo_rental/Core/Widgets/common/alert_dialog.dart';
 import 'package:mobo_rental/Core/Widgets/common/snack_bar.dart';
-import 'package:mobo_rental/features/dashboard/providers/dashboard_provider.dart';
-import 'package:mobo_rental/features/rental_orders/models/customer_model.dart';
-import 'package:mobo_rental/features/rental_orders/models/payment_term_model.dart';
 import 'package:mobo_rental/features/home/screens/home_screen.dart';
 import 'package:mobo_rental/Core/Widgets/common/icons.dart';
-import 'package:mobo_rental/features/rental_orders/providers/rental_order_provider.dart';
 import 'package:mobo_rental/features/rental_orders/widgets/create_rental_order_widgets.dart';
 import 'package:mobo_rental/features/rental_orders/widgets/rental_order_widget.dart';
 import 'package:mobo_rental/features/rental_orders/providers/create_rental_provider.dart';
-import 'package:mobo_rental/Core/utils/dashbord_clear_helper.dart';
 import 'package:mobo_rental/Core/utils/data_loss_warning.dart';
 import 'package:mobo_rental/shared/design/mobo_tokens.dart';
 import 'package:provider/provider.dart';
@@ -24,9 +18,9 @@ import 'package:mobo_rental/shared/refresh/mobo_refresh.dart';
 import 'package:mobo_rental/shared/widgets/pickers/mobo_date_picker.dart';
 import 'package:mobo_rental/shared/widgets/mobo/mobo_select_field.dart';
 import 'package:mobo_rental/shared/widgets/mobo/mobo_bottom_action_bar.dart';
-import 'package:mobo_rental/shared/widgets/mobo/mobo_button.dart';
 import 'package:mobo_rental/shared/widgets/mobo/mobo_submit_button.dart';
 
+/// Form to create a rental order.
 class CreateRentalOrder extends StatefulWidget {
   const CreateRentalOrder({super.key});
 

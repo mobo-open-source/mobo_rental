@@ -5,6 +5,7 @@ import 'package:hugeicons/hugeicons.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'dart:async';
 
+/// Shows a web page under the app's own title bar.
 class WebViewScreen extends StatefulWidget {
   final String url;
   final String title;

@@ -7,6 +7,7 @@ import 'package:mobo_rental/features/dashboard/widgets/dashboard_card_style.dart
 import 'package:mobo_rental/features/rental_orders/screens/view_rental_order.dart';
 import 'package:mobo_rental/shared/search/rental_order_search_catalog.dart';
 
+/// One of the orders to be returned today.
 class TodaysDropOffCard extends StatelessWidget {
   final TodaysDropOffItem item;
   const TodaysDropOffCard({super.key, required this.item});

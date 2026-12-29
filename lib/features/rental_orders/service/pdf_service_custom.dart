@@ -8,6 +8,7 @@ import 'package:mobo_rental/Core/services/odoo_session_manager.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
+/// Downloads the PDF of a rental order from Odoo.
 class SalePdfService {
   Future<File> downloadRentalOrderPdf(
     int orderId, {
@@ -20,7 +21,7 @@ class SalePdfService {
     }
 
     final String baseUrl = currentSession.serverUrl;
-    final String sessionId = currentSession.sessionId;
+    final String sessionId = await OdooSessionManager.liveSessionId();
 
     final String reportTechnicalName = getSaleReportName(pdfType);
 
@@ -34,6 +35,7 @@ class SalePdfService {
         'Cookie': 'session_id=$sessionId',
         'Accept': 'application/pdf',
         'User-Agent': DeviceUserAgent.value,
+        ...OdooSessionManager.skipSessionRotationHeader,
       },
     );
 
@@ -58,6 +60,7 @@ class SalePdfService {
   }
 }
 
+/// Which report to download.
 enum SalePdfType { quotation, order }
 
 String getSaleReportName(SalePdfType reportType) {

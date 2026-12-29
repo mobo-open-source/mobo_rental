@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 
+/// Runs an action only once the calls to it have paused.
 class Debouncer {
   final int milliseconds;
   Timer? _timer;
