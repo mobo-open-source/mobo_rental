@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../../../Core/services/device_user_agent.dart';
+
 /// Drives Odoo's two-factor login over plain HTTP instead of an embedded
 /// browser.
 ///
@@ -562,7 +564,8 @@ class OdooTotpHttpClient {
       );
       request.headers
         ..set(HttpHeaders.cookieHeader, '$_sessionCookie=$sessionId')
-        ..set(HttpHeaders.contentTypeHeader, 'application/json');
+        ..set(HttpHeaders.contentTypeHeader, 'application/json')
+        ..set(HttpHeaders.userAgentHeader, DeviceUserAgent.value);
       request.write(
         jsonEncode({'jsonrpc': '2.0', 'method': 'call', 'params': {}}),
       );
@@ -610,6 +613,7 @@ enum TotpHandshakeOutcome {
   credentialsRejected,
 }
 
+/// The outcome of the password step of a two-factor sign-in.
 class TotpHandshake {
   const TotpHandshake._(this.outcome, {this.sessionId, this.message});
 
@@ -636,6 +640,7 @@ enum TotpSubmitOutcome {
   handshakeExpired,
 }
 
+/// The outcome of sending the two-factor code.
 class TotpSubmission {
   const TotpSubmission._(this.outcome, {this.sessionId, this.message});
 
@@ -657,6 +662,7 @@ class TotpSubmission {
   final String? message;
 }
 
+/// An HTTP answer, with where it redirects to.
 class _RawResponse {
   const _RawResponse({
     required this.statusCode,

@@ -23,6 +23,7 @@ import '../../../shared/widgets/snackbars/custom_snackbar.dart';
 
 import '../../../shared/widgets/odoo_avatar.dart';
 
+/// Lists the saved accounts, and switches between, adds or removes them.
 class SwitchAccountWidget extends StatelessWidget {
   const SwitchAccountWidget({super.key});
 
@@ -609,7 +610,10 @@ class SwitchAccountWidget extends StatelessWidget {
             password: account['password'] ?? '',
             sessionId: savedSessionId,
           );
-          if (success) {
+          // Only as the account it was saved for.
+          if (success &&
+              '${OdooSessionManager.currentUid}' ==
+                  '${account['userId'] ?? account['id']}') {
             await enforceAccessOrThrow();
             if (context.mounted) {
               Navigator.pop(context);
@@ -626,7 +630,8 @@ class SwitchAccountWidget extends StatelessWidget {
         } catch (e) {
           if (e is RentalModuleMissingException ||
               e is RentalAccessDeniedException ||
-              e is DatabaseExpiredException) {
+              e is DatabaseExpiredException ||
+              OdooSessionManager.isNetworkFailure(e)) {
             rethrow;
           }
           final errorMsg = e.toString().toLowerCase();
@@ -637,8 +642,15 @@ class SwitchAccountWidget extends StatelessWidget {
             rethrow;
           }
         }
+        // The server ended this session, perhaps on purpose (Odoo's
+        // Preferences → Devices → Log out), so it is not replaced by a quiet
+        // password login: the switch is rolled back below, and the user is
+        // asked to sign in to this account again.
+        throw Exception('Authentication failed');
       }
 
+      // A password login only for an account saved before its session was
+      // kept.
       password = await sessionService.retrievePasswordWithMultiplePatterns(
         account,
       );
@@ -811,7 +823,10 @@ class SwitchAccountWidget extends StatelessWidget {
       );
 
       if (accountIndex != -1) {
-        await sessionService.removeStoredAccount(accountIndex);
+        await sessionService.removeStoredAccount(
+          accountIndex,
+          endServerSession: true,
+        );
         if (context.mounted) {
           CustomSnackbar.show(
             context: context,

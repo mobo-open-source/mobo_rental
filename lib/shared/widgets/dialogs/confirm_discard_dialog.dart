@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'common_dialog.dart';
 
+/// Asks whether to discard the changes made in a form.
 class ConfirmDiscardDialog extends StatelessWidget {
   final String title;
   final String message;

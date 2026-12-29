@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:mobo_rental/features/dashboard/providers/dashboard_provider.dart';
 
+/// Refreshes the dashboard from anywhere in the app.
 extension DashboardRefresh on BuildContext {
   /// Clears the dashboard's cached panels and fetches them again.
   ///

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+/// Range of the entries shown, with the previous and next buttons.
 class PaginationControlsDashboard extends StatelessWidget {
   final int startIndex;
   final int endIndex;

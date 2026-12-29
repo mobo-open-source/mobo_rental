@@ -1,15 +1,11 @@
-import 'package:buttons_tabbar/buttons_tabbar.dart';
 import 'package:flutter/material.dart';
 import 'package:mobo_rental/shared/design/mobo_tokens.dart';
 import 'package:mobo_rental/shared/widgets/empty_state.dart';
 import 'package:mobo_rental/features/home/widgets/floating_action_widgets.dart';
 import 'package:mobo_rental/features/products/widgets/permission_error_view.dart';
 import 'package:mobo_rental/features/rental_orders/providers/rental_order_provider.dart';
-import 'package:mobo_rental/features/dashboard/providers/dashboard_provider.dart';
-import 'package:mobo_rental/features/rental_orders/widgets/filters.dart';
 import 'package:mobo_rental/features/rental_orders/widgets/pagination.dart';
 import 'package:mobo_rental/features/rental_orders/widgets/renatl_order_card.dart';
-import 'package:mobo_rental/Core/Widgets/common/textfrom.dart';
 import 'package:provider/provider.dart';
 import 'package:mobo_rental/shared/widgets/mobo/mobo_filter_sheet.dart';
 import 'package:mobo_rental/shared/widgets/mobo/mobo_list_empty_state.dart';
@@ -18,6 +14,7 @@ import 'package:mobo_rental/features/rental_orders/models/rental_order_item.dart
 import 'package:shimmer/shimmer.dart';
 import 'package:mobo_rental/shared/search/rental_order_search_catalog.dart';
 
+/// The rental orders, with search, filters and grouping.
 class RentalOrdersScreen extends StatefulWidget {
   final isTest;
 
@@ -33,7 +30,6 @@ class _RentalOrdersScreenState extends State<RentalOrdersScreen> {
   @override
   void initState() {
     final provider = Provider.of<RentalOrderProvider>(context, listen: false);
-    // TODO: implement initState
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (provider.rentalOrderScreenList.isEmpty) {
         provider.searchRentalOrders(context, searchQuery: null);

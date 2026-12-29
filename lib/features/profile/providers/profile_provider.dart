@@ -10,7 +10,9 @@ import '../../../Core/odoo/odoo_version.dart';
 import '../../../Core/services/odoo_session_manager.dart';
 import '../../../Core/services/session_service.dart';
 import '../../../Core/utils/base64_utils.dart';
+import '../../login/services/odoo_server_database.dart';
 
+/// Loads the user's profile and saves the changes made to it.
 class ProfileProvider extends ChangeNotifier {
   bool _isLoading = true;
   Map<String, dynamic>? _userData;
@@ -1136,7 +1138,7 @@ class ProfileProvider extends ChangeNotifier {
   Future<void> logout() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.clear();
+      await OdooServerDatabase.clearPreferencesKeepingDatabases(prefs);
     } catch (e) {
       _error = 'Logout failed: $e';
       rethrow;

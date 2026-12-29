@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:mobo_rental/Core/Isarmodel/user_profile.dart';
 
 
+/// Opens the app's Isar database once and shares it.
 class IsarDatabase {
   IsarDatabase._();
   static Isar? _instance;

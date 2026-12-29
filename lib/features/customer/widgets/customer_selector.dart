@@ -5,6 +5,7 @@ import '../../../Core/const/app_colors.dart' as AppTheme;
 import 'dart:convert';
 import 'dart:typed_data';
 
+/// Search field that suggests customers and reports the chosen one.
 class CustomerSelector extends StatelessWidget {
   final TextEditingController controller;
   final String labelText;

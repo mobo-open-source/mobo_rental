@@ -1,15 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mobo_rental/features/company/providers/company_provider.dart';
-import 'package:mobo_rental/features/profile/providers/profile_provider.dart';
-import 'package:mobo_rental/features/customer/providers/customer_provider.dart';
-import 'package:mobo_rental/features/dashboard/providers/dashboard_provider.dart';
-import 'package:mobo_rental/features/dashboard/providers/user_provider.dart';
 import 'package:mobo_rental/features/home/provider/navigation_provider.dart';
 import 'package:mobo_rental/features/home/screens/home_screen.dart';
-import 'package:mobo_rental/features/products/provider/product_provider.dart';
-import 'package:mobo_rental/features/rental_orders/providers/rental_order_provider.dart';
-import 'package:mobo_rental/features/schedule_rental/provider/rental_schedule_provider.dart';
 import 'package:provider/provider.dart';
 
 void main() {

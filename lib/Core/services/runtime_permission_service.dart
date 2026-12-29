@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:mobo_rental/shared/widgets/snackbars/custom_snackbar.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+/// Asks for microphone and location access, and explains why when it was
+/// refused.
 class RuntimePermissionService {
   /// Requests microphone permission from the user.
   ///

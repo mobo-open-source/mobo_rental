@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+/// What a snackbar reports; decides its icon and colours.
 enum SnackbarType { info, success, warning, error }
 
+/// Shows short messages at the bottom of the screen.
 class CustomSnackbar {
   static void show({
     required BuildContext context,
@@ -204,6 +206,7 @@ class CustomSnackbar {
   }
 }
 
+/// Icon and colours of one [SnackbarType].
 class _SnackbarColors {
   final IconData icon;
   final Color iconColor;

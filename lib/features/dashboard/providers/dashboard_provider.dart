@@ -607,7 +607,7 @@ class DashboardProvider extends ChangeNotifier {
 
       result.sort((a, b) => b.rentalCount.compareTo(a.rentalCount));
       topRentalCustomers = result;
-    } catch (e, stackTrace) {
+    } catch (e) {
       // Log both the error and the stack trace
       topRentalCustomers = [];
     } finally {

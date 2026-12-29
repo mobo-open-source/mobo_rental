@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'dart:async';
@@ -7,6 +6,7 @@ import 'dart:math' as math;
 
 import 'package:hugeicons/hugeicons.dart';
 
+/// Background, logo and headings shared by the sign-in screens.
 class LoginLayout extends StatelessWidget {
   final String title;
   final String subtitle;
@@ -210,6 +210,7 @@ class LoginLayout extends StatelessWidget {
 }
 
 // Common text field builder for login screens
+/// Text field in the style of the sign-in screens.
 class LoginTextField extends StatelessWidget {
   final TextEditingController controller;
   final String hint;
@@ -280,11 +281,6 @@ class LoginTextField extends StatelessWidget {
           padding: const EdgeInsets.all(15),
           child: SizedBox(child: HugeIcon(icon: prefixIcon, size: 20)),
         ),
-        // prefixIconColor: WidgetStateColor.resolveWith(
-        //   (states) => states.contains(WidgetState.disabled)
-        //       ? Colors.black26
-        //       : Colors.black54,
-        // ),
         suffixIcon: hasError
             ? Icon(Icons.error_outline, color: Colors.red, size: 20)
             : suffixIcon,
@@ -304,6 +300,7 @@ class LoginTextField extends StatelessWidget {
 }
 
 // Common dropdown field builder for login screens
+/// Dropdown in the style of the sign-in screens.
 class LoginDropdownField extends StatefulWidget {
   final String hint;
   final String? value;
@@ -566,6 +563,7 @@ class _LoginDropdownFieldState extends State<LoginDropdownField> {
 }
 
 // Common error display widget
+/// Shows why a sign-in step failed.
 class LoginErrorDisplay extends StatelessWidget {
   final String? error;
 
@@ -611,6 +609,7 @@ class LoginErrorDisplay extends StatelessWidget {
 }
 
 // URL text field with integrated protocol dropdown
+/// Server address field with the http/https choice.
 class LoginUrlTextField extends StatefulWidget {
   final TextEditingController controller;
   final String hint;
@@ -761,8 +760,6 @@ class _LoginUrlTextFieldState extends State<LoginUrlTextField> {
   @override
   Widget build(BuildContext context) {
     return TextFormField(
-      // onTapOutside: (event) {
-      // },
       cursorColor: Colors.black,
       style: GoogleFonts.manrope(
         fontSize: 14,
@@ -879,6 +876,7 @@ class _LoginUrlTextFieldState extends State<LoginUrlTextField> {
   }
 }
 
+/// Main button of the sign-in screens, with a loading state.
 class LoginButton extends StatelessWidget {
   final String text;
   final VoidCallback? onPressed;

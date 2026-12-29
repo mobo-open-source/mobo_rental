@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobo_rental/shared/design/mobo_tokens.dart';
 
+/// One product of an order, with its price, quantity and category.
 class ProductConteiner extends StatelessWidget {
   final String price;
   final String title;

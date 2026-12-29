@@ -1,3 +1,4 @@
+/// A rental order that was created recently.
 class RecentlyCreatedRentalOrderItem {
   final int id;
   final String orderCode;

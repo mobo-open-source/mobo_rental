@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+/// The app's light and dark themes.
 class AppTheme {
   static const Color primaryColor = Color(0xFFC03355);
   static const Color secondaryColor = Color(0xFFF7F7F7);

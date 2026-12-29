@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobo_rental/Core/utils/constants/theme/app_theme.dart';
 
+/// The app's on/off switch.
 class MoboToggle extends StatelessWidget {
   final bool value;
   final ValueChanged<bool>? onChanged;

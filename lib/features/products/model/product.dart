@@ -1,3 +1,4 @@
+/// A product as the products screens use it.
 class Product {
   final int id;
   final String name;

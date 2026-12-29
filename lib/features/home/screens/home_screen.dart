@@ -22,12 +22,13 @@ import 'package:mobo_rental/features/routing/page_transition.dart';
 import 'package:mobo_rental/features/schedule_rental/provider/rental_schedule_provider.dart';
 import 'package:mobo_rental/features/schedule_rental/screens/scheduled_rental.dart';
 import 'package:mobo_rental/features/home/widgets/floating_action_widgets.dart';
-import 'package:mobo_rental/Core/Widgets/common/textfrom.dart';
 import 'package:provider/provider.dart';
 import 'package:shimmer/shimmer.dart';
 import '../../../Core/services/review_service.dart';
 import '../../../shared/widgets/odoo_avatar.dart';
+import '../../../Core/Widgets/app_update_alert.dart';
 
+/// The signed-in shell: the bottom navigation bar and the main tabs.
 class HomeScreen extends StatefulWidget {
   final int initialIndex;
   final bool isTest;
@@ -42,6 +43,16 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  /// Counts the avatar's swaps between loading and loaded, and goes into the
+  /// keys of the [AnimatedSwitcher] that shows it.
+  ///
+  /// With fixed keys, loaded → loading → loaded inside the 200 ms transition
+  /// (a sign-out resets the profile while this screen is still up) handed the
+  /// switcher a new child with the same key as the one still fading out, and
+  /// Flutter threw "Duplicate keys found".
+  int _avatarSwaps = 0;
+  bool? _avatarWasLoading;
+
   static final List<Widget> mainScreens = [
     DashboardScreen(),
     RentalOrdersScreen(),
@@ -86,99 +97,112 @@ class _HomeScreenState extends State<HomeScreen> {
     final bottomNavProvider = Provider.of<NavigationProvider>(context);
     int index = bottomNavProvider.index;
 
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: isDark
-            ? Colors.grey[900]
-            : Theme.of(context).colorScheme.secondary,
-        automaticallyImplyLeading: false,
-        title: Text(
-          appBarTitles[index],
-          style: CommonTextStyles().appBarStyle.copyWith(
-            color: isDark
-                ? Theme.of(context).colorScheme.secondary
-                : Colors.black,
-          ),
-        ),
-        actionsPadding: const EdgeInsets.only(right: 10),
-        actions: widget.isTest ? const [] : _buildProfileActions(context),
-        elevation: 0,
-      ),
-      body: widget.isTest ? const SizedBox() : mainScreens[index],
-      // The CRM app's bottom bar: a rounded, softly shadowed surface with the
-      // snake indicator, 22px icons, brand colour when selected and grey 500
-      // otherwise, and the theme's own label style.
-      bottomNavigationBar: PhysicalModel(
-        color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        shadowColor: Colors.black12,
-        // Reserves the device's bottom inset (gesture bar) in the same colour,
-        // and keeps the labels clear of rounded corners when none is reported.
-        child: SafeArea(
-          top: false,
-          minimum: const EdgeInsets.only(bottom: 8),
-          child: SnakeNavigationBar.color(
-            elevation: 0,
-            height: 60,
-            backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-            behaviour: SnakeBarBehaviour.pinned,
-            snakeShape: SnakeShape.indicator,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(0),
+    // The update check sits on this screen: it is reached only after sign-in
+    // and the app lock, so the dialog never covers either.
+    return AppUpdateAlert(
+      child: Scaffold(
+        appBar: AppBar(
+          backgroundColor: isDark
+              ? Colors.grey[900]
+              : Theme.of(context).colorScheme.secondary,
+          automaticallyImplyLeading: false,
+          title: Text(
+            appBarTitles[index],
+            style: CommonTextStyles().appBarStyle.copyWith(
+              color: isDark
+                  ? Theme.of(context).colorScheme.secondary
+                  : Colors.black,
             ),
-            snakeViewColor: Theme.of(context).primaryColor,
-            selectedItemColor: Theme.of(context).primaryColor,
-            unselectedItemColor: Colors.grey.shade500,
-            showSelectedLabels: true,
-            showUnselectedLabels: true,
-            currentIndex: bottomNavProvider.index,
-            onTap: (index) => bottomNavProvider.updateMainScreen(index),
-            items: [
-              BottomNavigationBarItem(
-                icon: _navIcon(
-                  HugeIcons.strokeRoundedDashboardSquare02,
-                  0,
-                  bottomNavProvider.index,
-                ),
-                label: 'Dashboard',
+          ),
+          actionsPadding: const EdgeInsets.only(right: 10),
+          actions: widget.isTest ? const [] : _buildProfileActions(context),
+          elevation: 0,
+        ),
+        body: widget.isTest ? const SizedBox() : mainScreens[index],
+        // The CRM app's bottom bar: a rounded, softly shadowed surface with the
+        // snake indicator, 22px icons, brand colour when selected and grey 500
+        // otherwise, and the theme's own label style.
+        bottomNavigationBar: PhysicalModel(
+          color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          shadowColor: Colors.black12,
+          // Reserves the device's bottom inset (gesture bar) in the same colour,
+          // and keeps the labels clear of rounded corners when none is reported.
+          child: SafeArea(
+            top: false,
+            minimum: const EdgeInsets.only(bottom: 8),
+            child: SnakeNavigationBar.color(
+              elevation: 0,
+              height: 70,
+              backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+              behaviour: SnakeBarBehaviour.pinned,
+              snakeShape: SnakeShape.indicator,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(0),
               ),
-              BottomNavigationBarItem(
-                icon: _navIcon(
-                  HugeIcons.strokeRoundedFiles01,
-                  1,
-                  bottomNavProvider.index,
-                ),
-                label: 'Orders',
+              snakeViewColor: Theme.of(context).primaryColor,
+              selectedItemColor: Theme.of(context).primaryColor,
+              unselectedItemColor: Colors.grey.shade500,
+              showSelectedLabels: true,
+              showUnselectedLabels: true,
+              // Explicit sizes: unset, labels fall back to 14px and
+              // "Customers" wraps to two lines on narrow phones.
+              selectedLabelStyle: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
               ),
-              BottomNavigationBarItem(
-                icon: _navIcon(
-                  HugeIcons.strokeRoundedPackageOpen,
-                  2,
-                  bottomNavProvider.index,
-                ),
-                label: 'Products',
+              unselectedLabelStyle: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
               ),
-              BottomNavigationBarItem(
-                icon: _navIcon(
-                  HugeIcons.strokeRoundedContactBook,
-                  3,
-                  bottomNavProvider.index,
+              currentIndex: bottomNavProvider.index,
+              onTap: (index) => bottomNavProvider.updateMainScreen(index),
+              items: [
+                BottomNavigationBarItem(
+                  icon: _navIcon(
+                    HugeIcons.strokeRoundedDashboardSquare02,
+                    0,
+                    bottomNavProvider.index,
+                  ),
+                  label: 'Dashboard',
                 ),
-                label: 'Customers',
-              ),
-              BottomNavigationBarItem(
-                icon: _navIcon(
-                  HugeIcons.strokeRoundedDateTime,
-                  4,
-                  bottomNavProvider.index,
+                BottomNavigationBarItem(
+                  icon: _navIcon(
+                    HugeIcons.strokeRoundedFiles01,
+                    1,
+                    bottomNavProvider.index,
+                  ),
+                  label: 'Orders',
                 ),
-                label: 'Schedule',
-              ),
-            ],
+                BottomNavigationBarItem(
+                  icon: _navIcon(
+                    HugeIcons.strokeRoundedPackageOpen,
+                    2,
+                    bottomNavProvider.index,
+                  ),
+                  label: 'Products',
+                ),
+                BottomNavigationBarItem(
+                  icon: _navIcon(
+                    HugeIcons.strokeRoundedContactBook,
+                    3,
+                    bottomNavProvider.index,
+                  ),
+                  label: 'Customers',
+                ),
+                BottomNavigationBarItem(
+                  icon: _navIcon(
+                    HugeIcons.strokeRoundedDateTime,
+                    4,
+                    bottomNavProvider.index,
+                  ),
+                  label: 'Schedule',
+                ),
+              ],
+            ),
           ),
         ),
       ),
-      // floatingActionButton: buildFab(bottomNavProvider.index),
     );
   }
 
@@ -229,13 +253,17 @@ class _HomeScreenState extends State<HomeScreen> {
           builder: (context, profileProvider, child) {
             final userAvatar = profileProvider.userAvatar;
             final isLoading = profileProvider.isLoading && userAvatar == null;
+            if (_avatarWasLoading != null && _avatarWasLoading != isLoading) {
+              _avatarSwaps++;
+            }
+            _avatarWasLoading = isLoading;
 
             return IconButton(
               icon: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 200),
                 child: isLoading
                     ? SizedBox(
-                        key: const ValueKey('avatar_loading'),
+                        key: ValueKey('avatar_loading_$_avatarSwaps'),
                         width: 32,
                         height: 32,
                         child: Shimmer.fromColors(
@@ -254,7 +282,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       )
                     : SizedBox(
-                        key: const ValueKey('avatar_with_image'),
+                        key: ValueKey('avatar_with_image_$_avatarSwaps'),
                         width: 32,
                         height: 32,
                         child: ClipOval(

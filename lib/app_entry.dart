@@ -14,6 +14,9 @@ import 'Core/services/biometric_context_service.dart';
 
 import 'Core/services/connectivity_service.dart';
 
+/// Why [AppEntry] signs the saved account out.
+enum _Refusal { databaseExpired, moduleMissing, portalUser }
+
 /// The entry point for authenticated/unauthenticated routing.
 ///
 /// Handles biometric authentication, session validation, and checks for
@@ -49,82 +52,66 @@ class _AppEntryState extends State<AppEntry> {
       final biometricEnabled = prefs.getBool('biometric_enabled') ?? false;
 
       bool sessionValid = false;
-      bool forceServerSetup = false;
       bool signedOut = false;
       bool moduleMissingOnResume = false;
       bool databaseExpiredOnResume = false;
+      bool sessionEnded = false;
 
       if (isLoggedIn) {
         sessionValid = await OdooSessionManager.isSessionValid();
 
         if (sessionValid) {
           try {
-            final client = await OdooSessionManager.getClientEnsured();
-            final sessionInfo = await client.callRPC(
-              '/web/session/get_session_info',
-              'call',
-              {},
-            );
+            // A server that never answers must not keep the app on the loader.
+            // Nothing is signed out in there, so an answer that comes too late
+            // changes nothing.
+            final refusal = await _refusalByServer().timeout(_serverLimit);
 
-            // Judged on the answer just received, ahead of the module/access
-            // probes, so an expired database is never mistaken for a missing
-            // module. Only the current account is signed out — the other saved
-            // accounts stay, and each is checked again when it is switched to.
-            if (sessionInfo is Map &&
-                DatabaseExpiry.hasExpired(sessionInfo['expiration_date'])) {
+            // Undone right here rather than left for a dialog button to do
+            // later — otherwise `isLoggedIn` stays true in prefs and every
+            // subsequent app start re-hits and re-shows the same failure
+            // forever with nothing the user can do about it. Only the current
+            // account is signed out — the other saved accounts stay, and each
+            // is checked again when it is switched to.
+            if (refusal != null) {
               await OdooSessionManager.logout();
               signedOut = true;
-              databaseExpiredOnResume = true;
+              databaseExpiredOnResume = refusal == _Refusal.databaseExpired;
+              moduleMissingOnResume = refusal == _Refusal.moduleMissing;
+              if (refusal == _Refusal.portalUser) {
+                RentalAccessService.setPendingSignOutMessage(
+                  RentalAccessService.portalUserMessage,
+                );
+              }
             } else {
-              // Re-validated on every resume, not only at login time: an admin
-              // may have uninstalled the module or revoked this user's access
-              // while the session was still active on the device.
-              final accessService = RentalAccessService();
-              final rentalInstalled =
-                  await accessService.isRentalModuleInstalled();
-              final isPortalUser = rentalInstalled
-                  ? await accessService.isPortalUser()
-                  : false;
-
-              if (rentalInstalled && !isPortalUser) {
-                final currentSession =
-                    await OdooSessionManager.getCurrentSession();
-                if (currentSession != null) {
-                  await SessionService.instance.storeAccount(
-                    currentSession,
-                    currentSession.password,
-                    markAsCurrent: true,
-                  );
-                }
-              } else {
-                // Both cases are undone right here rather than left for a
-                // dialog button to do later — otherwise `isLoggedIn` stays
-                // true in prefs and every subsequent app start re-hits and
-                // re-shows the same failure forever with nothing the user can
-                // do about it.
-                await OdooSessionManager.logout();
-                signedOut = true;
-                if (!rentalInstalled) {
-                  moduleMissingOnResume = true;
-                } else if (isPortalUser) {
-                  RentalAccessService.setPendingSignOutMessage(
-                    RentalAccessService.portalUserMessage,
-                  );
-                }
+              final currentSession =
+                  await OdooSessionManager.getCurrentSession();
+              if (currentSession != null) {
+                await SessionService.instance
+                    .storeAccount(
+                      currentSession,
+                      currentSession.password,
+                      markAsCurrent: true,
+                    )
+                    .timeout(const Duration(seconds: 5));
               }
             }
-          } catch (e) {
-            forceServerSetup = true;
+          } on SessionEndedException {
+            // Already signed out by the session manager's handler.
+            sessionEnded = true;
+          } catch (_) {
+            // A server that failed to answer says nothing about the session,
+            // the module or the access: the app opens as usual.
           }
         }
       }
 
       final finalResult = {
-        'isLoggedIn': isLoggedIn && sessionValid && !signedOut,
+        'isLoggedIn': isLoggedIn && sessionValid && !signedOut && !sessionEnded,
         'biometricEnabled': biometricEnabled,
-        'forceServerSetup': forceServerSetup,
         'moduleMissingOnResume': moduleMissingOnResume,
         'databaseExpiredOnResume': databaseExpiredOnResume,
+        'sessionEnded': sessionEnded,
       };
 
       return finalResult;
@@ -132,11 +119,41 @@ class _AppEntryState extends State<AppEntry> {
       return {
         'isLoggedIn': false,
         'biometricEnabled': false,
-        'forceServerSetup': false,
         'moduleMissingOnResume': false,
         'databaseExpiredOnResume': false,
       };
     }
+  }
+
+  /// How long the server may take to answer the start-up checks.
+  static const Duration _serverLimit = Duration(seconds: 16);
+
+  /// Why the signed-in account can't be used any more, or null when it can.
+  ///
+  /// Re-validated on every resume, not only at login time: an admin may have
+  /// uninstalled the module or revoked this user's access while the session
+  /// was still active on the device.
+  Future<_Refusal?> _refusalByServer() async {
+    // Through the session manager, so a session the server ended while the
+    // app was closed signs out here rather than at the first screen.
+    final sessionInfo = await OdooSessionManager.safeCallRPC(
+      '/web/session/get_session_info',
+      'call',
+      {},
+    );
+
+    // Judged on the answer just received, ahead of the module/access probes,
+    // so an expired database is never mistaken for a missing module.
+    if (sessionInfo is Map &&
+        DatabaseExpiry.hasExpired(sessionInfo['expiration_date'])) {
+      return _Refusal.databaseExpired;
+    }
+
+    final accessService = RentalAccessService();
+    if (!await accessService.isRentalModuleInstalled()) {
+      return _Refusal.moduleMissing;
+    }
+    return await accessService.isPortalUser() ? _Refusal.portalUser : null;
   }
 
   @override
@@ -154,15 +171,16 @@ class _AppEntryState extends State<AppEntry> {
 
         final isLoggedIn = snapshot.data!['isLoggedIn'] as bool;
         final biometricEnabled = snapshot.data!['biometricEnabled'] as bool;
-        final forceServerSetup =
-            snapshot.data!['forceServerSetup'] as bool? ?? false;
         final moduleMissingOnResume =
             snapshot.data!['moduleMissingOnResume'] as bool? ?? false;
         final databaseExpiredOnResume =
             snapshot.data!['databaseExpiredOnResume'] as bool? ?? false;
+        final sessionEnded = snapshot.data!['sessionEnded'] as bool? ?? false;
 
-        if (forceServerSetup) {
-          return const ServerSetupScreen();
+        if (sessionEnded) {
+          return const ServerSetupScreen(
+            initialError: SessionEndedException.userMessage,
+          );
         }
 
         final biometricContext = BiometricContextService();

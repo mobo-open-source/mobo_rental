@@ -1,5 +1,7 @@
+/// How urgent a scheduled rental is; decides its colour.
 enum RentalScheduleStatus { normal, warning, info }
 
+/// One rental on the schedule: product, customer and dates.
 class RentalScheduleItem {
   final int productId;
   final String productName;

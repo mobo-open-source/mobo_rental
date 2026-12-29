@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:mobo_rental/Core/utils/constants/colors.dart';
 
+/// Text field used on the sign-in forms.
 class TextFormForAuth extends StatelessWidget {
   final String hinttext;
   final TextEditingController textEditingController;
@@ -44,6 +44,7 @@ Widget CustomText({
   );
 }
 
+/// The app's name in its logo font.
 class AppName extends StatelessWidget {
   const AppName({super.key});
 

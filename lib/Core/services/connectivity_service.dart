@@ -36,8 +36,6 @@ class ConnectivityService {
   /// Returns true if the app currently has verified internet access.
   bool get isConnected => _lastInternetReachable;
 
-
-
   Future<void> _probeInternet() async {
     final reachable = await hasInternetAccess();
     if (reachable != _lastInternetReachable) {
@@ -129,6 +127,7 @@ class ConnectivityService {
   bool get lastKnownServerReachable => _currentServerUrl == null ? true : _lastServerReachable;
 }
 
+/// The phone has no internet connection.
 class NoInternetException implements Exception {
   final String message;
   NoInternetException(this.message);
@@ -136,6 +135,7 @@ class NoInternetException implements Exception {
   String toString() => 'NoInternetException: $message';
 }
 
+/// The phone is online, but the Odoo server does not answer.
 class ServerUnreachableException implements Exception {
   final String message;
   ServerUnreachableException(this.message);

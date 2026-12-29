@@ -1,5 +1,6 @@
 import 'package:mobo_rental/features/rental_orders/models/tax_model.dart';
 
+/// A line of the order that is being created or edited.
 class ProductLine {
   /// The `sale.order.line` id, or a negative number for a line that exists
   /// only on screen.

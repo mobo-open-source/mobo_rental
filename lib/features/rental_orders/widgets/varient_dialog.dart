@@ -6,6 +6,7 @@ import 'package:mobo_rental/features/rental_orders/widgets/create_rental_order_w
 import 'package:mobo_rental/features/rental_orders/widgets/product_conteiner.dart';
 import 'package:provider/provider.dart';
 
+/// Lets the user choose a variant of a product to add to the order.
 class VariantDialog extends StatelessWidget {
   final String templateName;
   final BuildContext parentContext;
@@ -60,6 +61,7 @@ class VariantDialog extends StatelessWidget {
   }
 }
 
+/// The variants inside a [VariantDialog].
 class _VariantList extends StatelessWidget {
   final BuildContext parentContext;
 
@@ -88,6 +90,7 @@ class _VariantList extends StatelessWidget {
   }
 }
 
+/// One variant, with its price and stock.
 class _VariantTile extends StatelessWidget {
   final ProductVariantModel variant;
   final BuildContext parentContext;

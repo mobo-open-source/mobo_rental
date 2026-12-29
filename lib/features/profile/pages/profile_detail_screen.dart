@@ -7,7 +7,6 @@ import 'package:mobo_rental/shared/widgets/dialogs/loading_dialog.dart';
 
 import 'package:hugeicons/hugeicons.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/profile_provider.dart';

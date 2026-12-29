@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../providers/login_provider.dart';
 import '../pages/server_setup_screen.dart';
 
+/// Start of the sign-in: the server step with its provider.
 class LoginPage extends StatelessWidget {
   const LoginPage({super.key});
 

@@ -2,13 +2,11 @@
 import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:intl/intl.dart';
-import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:mobo_rental/Core/odoo/odoo_compat.dart';
 import 'package:mobo_rental/Core/services/odoo_session_manager.dart';
 import 'package:mobo_rental/features/company/providers/company_provider.dart';
 import 'package:mobo_rental/shared/widgets/dialogs/common_dialog.dart';
 import 'package:mobo_rental/shared/widgets/snackbars/custom_snackbar.dart';
-import 'package:mobo_rental/Core/Widgets/common/alert_dialog.dart';
 import 'package:mobo_rental/Core/services/review_service.dart';
 import 'package:mobo_rental/features/rental_orders/models/customer_model.dart';
 import 'package:mobo_rental/features/rental_orders/models/fetched_order_line_model.dart';
@@ -21,7 +19,6 @@ import 'package:mobo_rental/features/rental_orders/models/tax_model.dart';
 import 'package:mobo_rental/features/rental_orders/providers/rental_order_provider.dart';
 import 'package:mobo_rental/features/rental_orders/service/rental_order_onchange_service.dart';
 import 'package:mobo_rental/features/rental_orders/widgets/varient_dialog.dart';
-import 'package:odoo_rpc/odoo_rpc.dart';
 import 'package:provider/provider.dart';
 
 /// A provider that manages the state and logic for creating a new rental order.

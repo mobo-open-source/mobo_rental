@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
+import 'device_user_agent.dart';
+
 /// Service for handling Odoo password reset flows.
 class ResetPasswordService {
   static Future<Map<String, dynamic>> sendResetPasswordEmail({
@@ -45,8 +47,7 @@ class ResetPasswordService {
           final response = await http.get(
             Uri.parse('$cleanUrl$endpoint?db=$database'),
             headers: {
-              'User-Agent':
-              'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36',
+              'User-Agent': DeviceUserAgent.value,
               'Accept':
               'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
               'Accept-Language': 'en-US,en;q=0.5',
@@ -109,8 +110,7 @@ class ResetPasswordService {
 
       final headers = {
         'Content-Type': 'application/x-www-form-urlencoded',
-        'User-Agent':
-        'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36',
+        'User-Agent': DeviceUserAgent.value,
         'Accept':
         'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
         'Accept-Language': 'en-US,en;q=0.5',
@@ -511,6 +511,7 @@ class ResetPasswordService {
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
+          'User-Agent': DeviceUserAgent.value,
         },
         body: jsonEncode(signupBody),
       )
@@ -576,8 +577,7 @@ class ResetPasswordService {
       formData['redirect'] = '/web/login';
       final postHeaders = {
         'Content-Type': 'application/x-www-form-urlencoded',
-        'User-Agent':
-        'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36',
+        'User-Agent': DeviceUserAgent.value,
         'Accept':
         'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
         'Origin': cleanUrl,
@@ -674,8 +674,7 @@ class ResetPasswordService {
 
       final request = http.Request('GET', Uri.parse(currentUrl))
         ..followRedirects = false
-        ..headers['User-Agent'] =
-            'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36'
+        ..headers['User-Agent'] = DeviceUserAgent.value
         ..headers['Accept'] =
             'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8';
       if (cookies.isNotEmpty) {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
 
+/// Placeholder shown while the schedule is loading.
 class SheduledRentalShimmer extends StatelessWidget {
   final bool isdark;
 

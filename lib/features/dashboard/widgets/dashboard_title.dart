@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+/// Heading of a dashboard section.
 class DashbordTitle extends StatelessWidget {
   final bool isdark;
   final String dashboard;

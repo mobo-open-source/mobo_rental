@@ -5,6 +5,7 @@ import 'package:mobo_rental/features/rental_orders/providers/rental_order_provid
 import 'package:mobo_rental/shared/widgets/toggles/mobo_checkbox.dart';
 import 'package:provider/provider.dart';
 
+/// Heading of the quote builder tab.
 class quoteBuilderHeading extends StatelessWidget {
   final String title;
   const quoteBuilderHeading({super.key, required this.title});
@@ -24,6 +25,7 @@ class quoteBuilderHeading extends StatelessWidget {
   }
 }
 
+/// The documents Odoo's quote builder adds to an order.
 class quoteBuilderContainer extends StatefulWidget {
   const quoteBuilderContainer({
     super.key,
@@ -170,6 +172,7 @@ class _quoteBuilderContainerState extends State<quoteBuilderContainer> {
   }
 }
 
+/// Says that there are no documents to add.
 class NoDocumentState extends StatelessWidget {
   const NoDocumentState({super.key});
 

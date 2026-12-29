@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:mobo_rental/Core/services/runtime_permission_service.dart';
 import 'package:loading_animation_widget/loading_animation_widget.dart';
 
+/// Map to pick a customer's location on.
 class SelectLocationScreen extends StatefulWidget {
   final LatLng? initialLocation;
   final Future<bool> Function(LatLng)? onSaveLocation;

@@ -3,6 +3,7 @@ import 'app_exceptions.dart';
 import 'dart:io';
 import 'dart:async';
 
+/// Turns low-level errors into the app's own [AppException]s.
 class ErrorMapper {
   static AppException toAppException(Object error, [StackTrace? stack]) {
     // Connectivity

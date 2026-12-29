@@ -4,6 +4,7 @@ import 'package:shimmer/shimmer.dart';
 
 import '../../../Core/const/app_colors.dart' as AppTheme;
 
+/// Greeting for the time of day, with the user's photo.
 class DashboardGreetingCard extends StatelessWidget {
   final String? userName;
   final ImageProvider? userAvatar;
