@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/widgets.dart';
 
+/// Text styles shared by the older screens.
 class CommonTextStyles {
   final bool isdark = false;
   TextStyle appBarStyle = TextStyle(

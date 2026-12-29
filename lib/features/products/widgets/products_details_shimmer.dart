@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
 
+/// Placeholder shown while a product's history is loading.
 class ProductSalesHistoryShimmer extends StatelessWidget {
   const ProductSalesHistoryShimmer({super.key});
 

@@ -6,6 +6,7 @@ import 'package:shimmer/shimmer.dart';
 import '../../../shared/widgets/odoo_avatar.dart';
 import 'dashboard_card_style.dart';
 
+/// The customers with the most rentals.
 class TopCustomersListTile extends StatelessWidget {
   final bool isLoading;
   final bool isdark;

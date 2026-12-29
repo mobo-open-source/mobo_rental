@@ -38,7 +38,7 @@ class BiometricService {
       final bool canCheckBiometrics = await _localAuth!.canCheckBiometrics;
 
       return canCheckBiometrics;
-    } on PlatformException catch (e) {
+    } on PlatformException {
       return false;
     } catch (e) {
       return false;

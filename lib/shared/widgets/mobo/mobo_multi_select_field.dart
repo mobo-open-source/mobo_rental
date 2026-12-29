@@ -429,6 +429,7 @@ class _ChipRow<T> extends StatelessWidget {
   }
 }
 
+/// A selected value, with a button to remove it.
 class _SelectedChip extends StatelessWidget {
   const _SelectedChip({required this.label, this.onRemove});
 

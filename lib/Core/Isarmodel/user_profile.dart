@@ -2,6 +2,7 @@ import 'package:isar_community/isar.dart';
 
 part 'user_profile.g.dart';
 
+/// A user's profile, kept on the device.
 @collection
 class UserProfile {
   Id id = Isar.autoIncrement;
@@ -31,6 +32,7 @@ class UserProfile {
   late DateTime lastUpdated;
 }
 
+/// The signed-in account, kept on the device.
 @collection
 class SignedAccount {
   Id id = Isar.autoIncrement;
@@ -47,6 +49,7 @@ class SignedAccount {
   late String profileImage;
 }
 
+/// An entry of the saved accounts, kept on the device.
 @collection
 class SignedAccountListing {
   Id id = Isar.autoIncrement;

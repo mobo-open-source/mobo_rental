@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import 'package:mobo_rental/Core/odoo/odoo_compat.dart';
 import 'package:mobo_rental/Core/services/odoo_session_manager.dart';
 import 'package:mobo_rental/features/schedule_rental/model/renatl_shcedule_model.dart';
-import 'package:provider/provider.dart';
 
 /// Provider for managing the rental schedule (Gantt-like view data).
 class RentalScheduleProvider extends ChangeNotifier {

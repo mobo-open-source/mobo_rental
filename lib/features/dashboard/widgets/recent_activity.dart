@@ -9,6 +9,7 @@ import 'package:shimmer/shimmer.dart';
 
 import 'package:mobo_rental/features/dashboard/providers/dashboard_provider.dart';
 
+/// The orders and products that were created, cancelled or returned last.
 class RecentActivitySection extends StatelessWidget {
   final bool isDark;
 

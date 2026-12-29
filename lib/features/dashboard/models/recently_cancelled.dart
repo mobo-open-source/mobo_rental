@@ -1,3 +1,4 @@
+/// A rental order that was cancelled recently.
 class RecentlyCancelledRentalOrderItem {
   final int id;
   final String orderCode;

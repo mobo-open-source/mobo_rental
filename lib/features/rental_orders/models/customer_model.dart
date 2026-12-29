@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+/// A customer as the order form uses it.
 class Customer {
   final int id;
   final String name;
@@ -66,6 +67,7 @@ class Customer {
   }
 }
 
+/// A pricelist that can be set on an order.
 class Pricelist {
   final int id;
   final String name;

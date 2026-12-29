@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -7,7 +6,6 @@ import 'package:mobo_rental/shared/widgets/snackbars/custom_snackbar.dart';
 import 'package:mobo_rental/features/products/provider/product_provider.dart';
 import 'package:mobo_rental/features/products/screen/product_detail_screen.dart';
 import 'package:mobo_rental/features/products/screen/product_edit_screen.dart';
-import 'package:mobo_rental/features/products/widgets/permission_error_view.dart';
 import 'package:mobo_rental/features/products/widgets/prodcut_tile.dart';
 import 'package:mobo_rental/shared/widgets/mobo/mobo_search_filter_bar.dart';
 import 'package:mobo_rental/shared/widgets/mobo/mobo_filter_sheet.dart';
@@ -19,6 +17,7 @@ import 'package:shimmer/shimmer.dart';
 import '../../../shared/widgets/empty_state.dart';
 import 'package:mobo_rental/shared/search/product_search_catalog.dart';
 
+/// The rental products, with search, filters and grouping.
 class ProductsScreen extends StatefulWidget {
   final bool autoFocusSearch;
   final bool isTest;

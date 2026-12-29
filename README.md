@@ -86,7 +86,7 @@ Mobo Rental is built using modern technologies to ensure reliability and perform
 1. **Clone the repository**
    ```bash
    git clone https://github.com/mobo-open-source/mobo_rental.git
-   cd mobo_rental_app
+   cd mobo_rental
    ```
 
 2. **Install dependencies**
@@ -194,6 +194,8 @@ We welcome contributions to improve Mobo Rental!
 3. Commit your changes (`git commit -m 'Add NewFeature'`).
 4. Push to the branch (`git push origin feature/NewFeature`).
 5. Open a Pull Request.
+
+Please read [CONTRIBUTING.md](CONTRIBUTING.md) first. Report security problems as described in [SECURITY.md](SECURITY.md).
 
 ##  License
 

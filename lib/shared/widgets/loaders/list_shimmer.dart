@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
 
+/// Which list layout a [ListShimmer] imitates.
 enum ShimmerType { standard, simple, product, search, settings, profile, form }
 
+/// Placeholders shown while a list is loading.
 class ListShimmer {
   /// Build standard list item shimmer (for customers, contacts, etc.)
   static Widget buildListItemShimmer(BuildContext context) {

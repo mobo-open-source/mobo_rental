@@ -19,8 +19,6 @@ class CompanySelectorWidget extends StatelessWidget {
   });
 
   @override
-  //   // Initialize provider once when widget is first built
-  //   });
   @override
   Widget build(BuildContext context) {
     return Consumer<CompanyProvider>(
@@ -273,6 +271,7 @@ class CompanySelectorWidget extends StatelessWidget {
   }
 }
 
+/// The open list of companies of the company selector.
 class _CompanyDropdownContent extends StatefulWidget {
   final CompanyProvider provider;
   final VoidCallback? onCompanyChanged;

@@ -12,6 +12,7 @@ import 'package:mobo_rental/features/login/pages/two_factor_authentication.dart'
 import 'package:provider/provider.dart';
 import '../../../shared/widgets/loaders/loading_widget.dart';
 import '../providers/login_provider.dart';
+import '../services/odoo_server_database.dart';
 import 'login_layout.dart';
 import '../../../Core/models/appsession.dart';
 import '../../../Core/services/session_service.dart';
@@ -40,6 +41,10 @@ class CredentialsScreen extends StatefulWidget {
   /// is handed back to it only when it is really there.
   final bool fromServerSetup;
 
+  /// The server hides its database list and picks its own database, so
+  /// [database] is empty and the name is learnt while signing in.
+  final bool serverPicksDatabase;
+
   const CredentialsScreen({
     super.key,
     required this.url,
@@ -48,6 +53,7 @@ class CredentialsScreen extends StatefulWidget {
     this.prefilledUsername,
     this.provider,
     this.fromServerSetup = false,
+    this.serverPicksDatabase = false,
   });
 
   @override
@@ -74,6 +80,7 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _provider.urlController.text = widget.url;
+      _provider.serverPicksDatabase = widget.serverPicksDatabase;
       _provider.setDatabase(widget.database);
 
       if (widget.prefilledUsername != null &&
@@ -328,18 +335,37 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
       String serverUrl = widget.url.isNotEmpty
           ? widget.url
           : (current?.serverUrl ?? '');
-      String database = widget.database.isNotEmpty
+      // Learnt while signing in when the server picks its own database.
+      String database = widget.serverPicksDatabase
+          ? ''
+          : widget.database.isNotEmpty
           ? widget.database
           : (current?.database ?? '');
 
       serverUrl = _ensureScheme(serverUrl);
 
-      if (serverUrl.isEmpty || database.isEmpty) {
+      if (serverUrl.isEmpty ||
+          (database.isEmpty && !widget.serverPicksDatabase)) {
         provider.errorMessage =
             'Server URL or Database is missing. Please go back and try again.';
         biometricContext.endAccountOperation('add_account');
         provider.setLoading(false);
         return false;
+      }
+
+      // A server that hides its database list names the database it picks
+      // only to a signed-in user, so the account signs in through Odoo's
+      // login form and that session is kept as the sign-in. Its two-factor
+      // prompt is rethrown below like any other.
+      String? sessionId;
+      if (widget.serverPicksDatabase) {
+        final signIn = await provider.signInOnServerDatabase(
+          serverUrl: serverUrl,
+          login: provider.emailController.text.trim(),
+          password: provider.passwordController.text,
+        );
+        database = signIn.database;
+        sessionId = signIn.sessionId;
       }
 
       // Nothing this account touches is written to the device until it has
@@ -355,6 +381,7 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
           database: database,
           username: provider.emailController.text.trim(),
           password: provider.passwordController.text,
+          sessionId: sessionId,
         );
       } catch (_) {
         await OdooSessionManager.discardProvisionalSession(current);
@@ -464,6 +491,12 @@ class _CredentialsScreenState extends State<CredentialsScreen> {
       if (e is DatabaseExpiredException) {
         provider.databaseExpired = true;
         provider.errorMessage = DatabaseExpiredException.message;
+        BiometricContextService().endAccountOperation('add_account');
+        return false;
+      }
+      // Refused while learning the database, before anything was changed.
+      if (e is ServerDatabaseSignInException) {
+        provider.errorMessage = e.message;
         BiometricContextService().endAccountOperation('add_account');
         return false;
       }

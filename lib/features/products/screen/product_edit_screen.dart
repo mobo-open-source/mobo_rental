@@ -15,19 +15,16 @@ import 'package:mobo_rental/shared/widgets/mobo/mobo_submit_button.dart';
 import 'package:mobo_rental/shared/widgets/mobo/mobo_text_field.dart';
 import 'package:mobo_rental/shared/widgets/toggles/mobo_checkbox.dart';
 import 'package:mobo_rental/shared/widgets/snackbars/custom_snackbar.dart';
-import 'package:mobo_rental/features/dashboard/providers/dashboard_provider.dart';
 import 'package:mobo_rental/features/products/widgets/custom_drop_down.dart'
     as simple;
-import 'package:mobo_rental/Core/services/review_service.dart';
 import 'package:mobo_rental/features/products/widgets/custom_text_feild.dart'
     as simple;
 import 'package:mobo_rental/Core/utils/constants/theme/app_theme.dart';
-import 'package:mobo_rental/Core/utils/dashbord_clear_helper.dart';
 import 'package:mobo_rental/shared/design/mobo_tokens.dart';
-import 'package:provider/provider.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:hugeicons/hugeicons.dart';
 
+/// Form to create a rental product or edit an existing one.
 class ProductEditScreen extends StatefulWidget {
   final Map<String, dynamic>? product;
   final bool isEditing;
@@ -45,6 +42,7 @@ class ProductEditScreen extends StatefulWidget {
 }
 
 // Updated class to store specific recurrence ID
+/// One rental price of the form: an amount per period.
 class _RentalPricingRule {
   TextEditingController priceController;
   String? recurrenceId; // Changed from String unit to String? recurrenceId

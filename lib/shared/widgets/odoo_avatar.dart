@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:hugeicons/hugeicons.dart';
 
+/// A photo that Odoo sends as base64, or a placeholder without one.
 class OdooAvatar extends StatelessWidget {
   final String? imageBase64;
   final double size;

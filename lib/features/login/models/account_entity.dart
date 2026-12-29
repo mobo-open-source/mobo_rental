@@ -2,6 +2,7 @@ import 'package:isar_community/isar.dart';
 
 part 'account_entity.g.dart';
 
+/// A saved account as it is stored on the device.
 @collection
 class AccountEntity {
   Id id = Isar.autoIncrement;

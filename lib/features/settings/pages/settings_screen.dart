@@ -8,9 +8,7 @@ import 'package:mobo_rental/features/home/provider/navigation_provider.dart';
 import 'package:mobo_rental/features/products/provider/product_provider.dart';
 import 'package:mobo_rental/features/rental_orders/providers/rental_order_provider.dart';
 import 'package:mobo_rental/features/schedule_rental/provider/rental_schedule_provider.dart';
-import 'package:mobo_rental/shared/design/mobo_tokens.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../../Core/services/session_service.dart';
 import '../providers/settings_provider.dart';
 import '../../../Core/theme/theme_provider.dart';
@@ -19,16 +17,14 @@ import '../../../shared/widgets/section_card.dart';
 import '../widgets/switch_tile.dart';
 import '../widgets/odoo_dropdown_tile.dart';
 import '../../../shared/widgets/action_tile.dart';
-import '../../../Core/services/odoo_session_manager.dart';
 import '../../../Core/services/biometric_context_service.dart';
 import '../../../shared/widgets/snackbars/custom_snackbar.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../../shared/widgets/loaders/loading_widget.dart';
 import '../../../shared/widgets/dialogs/common_dialog.dart';
 // Import all providers for cache clearing
 
-import '../../profile/providers/profile_provider.dart';
 
+/// The app's settings, the active account and the support links.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -659,29 +655,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
-              //   title: 'Data & Storage',
-              //   icon: HugeIcons.strokeRoundedDatabase01,
-              //   children: [
-              //       key: ValueKey(_cacheUpdateKey),
-              //       builder: (context) {
-              //           title: 'Clear cache',
-              //           subtitle:
-              //               '${settingsProvider.cacheSize > 0 ? '${settingsProvider.cacheSize} MB' : 'No cache data'} • Free up space by clearing temporary data',
-              //           icon: HugeIcons.strokeRoundedDelete02,
-              //           onTap: _isLoading ? null : () => _clearCache(),
-              //           trailing: _isLoading
-              //               ? const SizedBox(
-              //                   width: 20,
-              //                   height: 20,
-              //                   child: CircularProgressIndicator(
-              //                     strokeWidth: 2,
-              //                   ),
-              //                 )
-              //               : null,
-              //       },
-              //     ),
-              //   ],
-              // ),
               const SizedBox(height: 16),
               SectionCard(
                 title: 'Help & Support',

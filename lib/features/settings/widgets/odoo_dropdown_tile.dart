@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 
+/// A setting whose choices come from Odoo, such as language or timezone.
 class OdooDropdownTile extends StatelessWidget {
   final String title;
   final String subtitle;

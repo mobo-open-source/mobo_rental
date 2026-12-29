@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 
+/// Asks whether to leave a form and lose its unsaved changes.
 class DataLossWarningDialog extends StatelessWidget {
   final String title;
   final String message;

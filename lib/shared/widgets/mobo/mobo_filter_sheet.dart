@@ -78,6 +78,7 @@ Future<void> showMoboFilterSheet({
   );
 }
 
+/// Bottom sheet with the filters and group-by choices of a list.
 class _MoboFilterSheet extends StatefulWidget {
   const _MoboFilterSheet({
     required this.filters,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../Core/services/connectivity_service.dart';
 
+/// Banner shown while the connection is lost.
 class ConnectionStatusBanner extends StatefulWidget
     implements PreferredSizeWidget {
   const ConnectionStatusBanner({super.key});

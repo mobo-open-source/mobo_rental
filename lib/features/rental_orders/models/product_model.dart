@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+/// A product as the order form lists it.
 class ProductModel {
   final int id;
   final String name;

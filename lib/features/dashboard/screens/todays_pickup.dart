@@ -8,6 +8,7 @@ import 'package:mobo_rental/shared/widgets/mobo/mobo_list_empty_state.dart';
 import 'package:provider/provider.dart';
 import 'package:mobo_rental/features/dashboard/widgets/todays_card_shimmer.dart';
 
+/// All orders that are due for pickup today.
 class TodaysPickup extends StatefulWidget {
   const TodaysPickup({super.key});
 

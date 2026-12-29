@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:developer';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:mobo_rental/shared/widgets/dialogs/loading_dialog.dart';
@@ -19,11 +18,11 @@ import 'package:mobo_rental/Core/utils/dashbord_clear_helper.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:loading_animation_widget/loading_animation_widget.dart';
 
 import '../widgets/active_rentals_dialog.dart';
 import 'product_edit_screen.dart';
 
+/// One rental product with its photo, prices, stock and variants.
 class ProductDetailsScreen extends StatefulWidget {
   final Map<String, dynamic> product;
   final bool isTest;

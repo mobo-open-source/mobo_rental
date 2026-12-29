@@ -1,3 +1,4 @@
+/// A document that can be added to a quotation.
 class QuoteDocument {
   final int id;
   final String name;
@@ -18,6 +19,7 @@ class QuoteDocument {
   }
 }
 
+/// An order line with the documents available for its product.
 class QuoteLine {
   final int lineId;
   final String productName;
@@ -40,6 +42,7 @@ class QuoteLine {
   }
 }
 
+/// Everything the quote builder tab shows.
 class QuoteBuilderData {
   List<QuoteDocument> headers = [];
   List<QuoteDocument> footers = [];

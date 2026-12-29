@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:mobo_rental/shared/widgets/mobo/mobo_button.dart';
 import 'package:lottie/lottie.dart';
 
+/// Message for a list without entries, with an optional animation and
+/// action.
 class EmptyState extends StatelessWidget {
   final String title;
   final String? subtitle;
