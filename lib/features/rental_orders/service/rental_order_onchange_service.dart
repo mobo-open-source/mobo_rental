@@ -53,6 +53,7 @@ class RentalPricedLine {
   final int? serverId;
 }
 
+/// An order's lines and totals as Odoo has priced them.
 class RentalPricedOrder {
   const RentalPricedOrder({
     required this.lines,

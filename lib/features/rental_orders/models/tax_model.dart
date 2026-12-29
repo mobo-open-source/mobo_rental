@@ -1,3 +1,4 @@
+/// A tax from Odoo.
 class TaxModel {
   final int id;
   final String name;

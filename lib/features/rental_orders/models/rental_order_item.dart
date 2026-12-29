@@ -1,5 +1,6 @@
 import 'package:mobo_rental/features/rental_orders/models/fetched_order_line_model.dart';
 
+/// A rental order with its customer, dates, amounts and status.
 class RentalOrderItem {
   final int customerId;
   final String currencyName;
@@ -131,7 +132,7 @@ class RentalOrderItem {
     return percent is num && percent > 0;
   }
 
-  static bool _logQuoteAvailability(Map<String, dynamic> order) {
+  static bool _quoteAvailable(Map<String, dynamic> order) {
     final value = order['is_pdf_quote_builder_available'];
     return value ?? false;
   }
@@ -225,7 +226,7 @@ class RentalOrderItem {
       // installed on the server (key absent) from the order's products
       // genuinely having no quotation documents configured (key present,
       // false). Remove once the cause is confirmed.
-      isQuoteAvailable: _logQuoteAvailability(order),
+      isQuoteAvailable: _quoteAvailable(order),
       salesperson: safeString(order['user_id']),
       salesTeam: safeString(order['team_id']),
       onlineSignature: order['require_signature'] == true,

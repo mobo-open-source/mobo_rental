@@ -1604,9 +1604,6 @@ class RentalOrderProvider extends ChangeNotifier {
         'kwargs': {
           'specification': {'display_name': {}},
           'context': {
-            // 'lang': 'en_US',
-            // 'tz': 'Asia/Calcutta',
-            // 'allowed_company_ids': [activeCompanyId],
             'in_rental_app': 1,
             'active_id': orderId,
             'active_model': 'sale.order',

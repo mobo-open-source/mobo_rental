@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+/// A customer and how often they have rented.
 class TopCustomerItem {
   final int customerId;
   final String customerName;

@@ -63,3 +63,16 @@ GoogleService-Info.plist
 *.iml
 *.iws
 *.ipr
+
+# Signing keys and certificates
+*.mobileprovision
+
+# Local configuration and API keys
+ios/Flutter/Config.xcconfig
+
+# Archives, builds and dumps
+*.zip
+*.apk
+*.aab
+*.hprof
+.kotlin/

@@ -1,3 +1,4 @@
+/// A product that was returned recently.
 class ReturnedProductItem {
   final int id;
   final String productName;

@@ -13,7 +13,6 @@ import 'package:mobo_rental/features/rental_orders/widgets/quoute_builder_widget
 import 'package:mobo_rental/features/rental_orders/widgets/signature_tab.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:signature/signature.dart';
 
 import '../../helpers/fake_odoo_server.dart';
 

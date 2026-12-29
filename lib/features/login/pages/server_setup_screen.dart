@@ -102,6 +102,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen>
   /// into a fetch, so they can never fetch twice.
   void _scheduleUrlFetch(LoginProvider provider) {
     _urlDebounce?.cancel();
+    provider.clearSettledDatabase();
     _urlDebounce = Timer(_urlFetchDelay, () {
       if (!mounted || _awaitingSuggestionSelection) return;
       final url = provider.urlController.text.trim();
@@ -118,9 +119,11 @@ class _ServerSetupScreenState extends State<ServerSetupScreen>
   }
 
   void _handleDatabaseFetch(LoginProvider provider) {
-    if (provider.urlCheck && provider.dropdownItems.isNotEmpty) {
+    if (!provider.databaseSettled &&
+        provider.urlCheck &&
+        provider.dropdownItems.isNotEmpty) {
       _databaseFadeController.forward();
-    } else if (!provider.urlCheck || provider.dropdownItems.isEmpty) {
+    } else {
       _databaseFadeController.reverse();
     }
   }
@@ -133,9 +136,10 @@ class _ServerSetupScreenState extends State<ServerSetupScreen>
       MaterialPageRoute<String>(
         builder: (context) => CredentialsScreen(
           url: provider.getFullUrl(),
-          database: provider.database!,
+          database: provider.serverPicksDatabase ? '' : provider.database!,
           isAddingAccount: widget.isAddingAccount,
           fromServerSetup: true,
+          serverPicksDatabase: provider.serverPicksDatabase,
         ),
       ),
     );
@@ -145,8 +149,8 @@ class _ServerSetupScreenState extends State<ServerSetupScreen>
 
   bool _canProceedToCredentials(LoginProvider provider) {
     return provider.urlController.text.trim().isNotEmpty &&
-        provider.database != null &&
-        provider.database!.isNotEmpty &&
+        (provider.serverPicksDatabase ||
+            (provider.database != null && provider.database!.isNotEmpty)) &&
         !provider.isLoadingDatabases &&
         provider.urlCheck;
   }
@@ -220,8 +224,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen>
 
                         if (domain.trim().isNotEmpty) {
                           _urlDebounce?.cancel();
-                          if (!provider.isLoadingDatabases &&
-                              provider.isValidUrl(domain)) {
+                          if (provider.isValidUrl(domain)) {
                             setState(() {
                               dbHasError = false;
                               inlineError = null;
@@ -387,6 +390,7 @@ class _ServerSetupScreenState extends State<ServerSetupScreen>
   }
 }
 
+/// Suggests server addresses that were used before.
 class _CustomAutocompleteField extends StatefulWidget {
   final TextEditingController controller;
   final List<String> suggestions;

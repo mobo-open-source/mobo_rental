@@ -1,11 +1,9 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:mobo_rental/features/company/isar_database.dart';
-import 'package:mobo_rental/features/login/models/account_entity.dart';
-import 'package:isar_community/isar.dart';
 import 'package:odoo_rpc/odoo_rpc.dart';
 
+/// Reads and writes the session and the saved accounts on the device.
 class StorageService {
   /// Persists a core Odoo session object to shared preferences.
   Future<void> saveSession(OdooSession session) async {
@@ -60,25 +58,6 @@ class StorageService {
     accounts.add(account);
 
     await prefs.setString(_accountsKey, jsonEncode(accounts));
-    
-    // Also save to Isar for backward compatibility if needed, or if Isar is used for profile data
-    try {
-       // We can keep the existing Isar saving logic if acceptable, or adapt it.
-       // The user's code snippet uses a different Isar approach. 
-       // However, the user provided a 'StorageService' that replaces the existing one's logic for 'saveAccount'.
-       // I will comment out the old Isar logic to avoid conflicts for now, or adapt it if I can import IsarDatabase.
-       // The user's provided code for StorageService DOES NOT have the Isar logic in it, it fully replaces it.
-       // So I will append the NEW methods and if the old one conflicts, I will replace it.
-       // Wait, the user provided a FULL StorageService file content in the prompt. 
-       // I should probably REPLACE the entire file content or merge strictly.
-       // The user's provided StorageService has 'saveSession', 'saveLoginState', 'getLoginStatus', 'saveAccount', 'getAccounts', 'clearAccounts'.
-       // The existing file has 'saveSession', 'saveLoginState', 'saveAccount' (Isar).
-       // I will merge them. The user's 'saveAccount' saves to SharedPreferences list. The existing 'saveAccount' saves to Isar.
-       // I will rename existing 'saveAccount' to 'saveAccountToIsar' if needed, OR just use the user's version since that's what's requested for switching.
-       // Actually, the prompt says "Storage Service... handles the underlying storage of the account list via saveAccount and getAccounts".
-       // So I should implement the list-based saveAccount.
-    } catch (e) {
-    }
   }
 
   /// Retrieves the list of all stored accounts.

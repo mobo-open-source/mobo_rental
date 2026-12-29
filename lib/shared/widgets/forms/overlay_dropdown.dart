@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
+/// One choice of an [OverlayDropdownField].
 class OverlayDropdownOption<T> {
   final T value;
   final String label;
   const OverlayDropdownOption({required this.value, required this.label});
 }
 
+/// A dropdown whose choices open in an overlay below the field.
 class OverlayDropdownField<T> extends StatefulWidget {
   final T? value;
   final String labelText;

@@ -4,9 +4,9 @@ import 'package:hugeicons/hugeicons.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:mobo_rental/Core/services/odoo_session_manager.dart';
 import 'package:mobo_rental/shared/widgets/snackbars/custom_snackbar.dart';
-import 'package:provider/provider.dart';
 
 
+/// Small map with a customer's location and the actions for it.
 class LocationMapWidget extends StatefulWidget {
   final double latitude;
   final double longitude;

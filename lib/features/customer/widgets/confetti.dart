@@ -1,7 +1,6 @@
 import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
-import 'dart:developer' as developer;
 import 'dart:math';
 
 /// Shows a confetti dialog for customer creation confirmation
@@ -46,6 +45,7 @@ Future<void> showInvoiceCreatedConfettiDialog(
   );
 }
 
+/// Celebrates a new record with confetti.
 class UniversalConfettiDialog extends StatefulWidget {
   final String title;
   final String itemName;

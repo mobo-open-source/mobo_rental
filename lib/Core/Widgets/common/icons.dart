@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
-import 'package:mobo_rental/Core/utils/constants/colors.dart';
 
+/// The error icon in a given colour.
 class ErrorIcon extends StatelessWidget {
   final Color iconColor;
   const ErrorIcon({super.key, required this.iconColor});
@@ -30,6 +30,7 @@ Widget appbar(BuildContext context) {
   );
 }
 
+/// The app bar used by the older screens.
 class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String title;
   final Widget? leading;

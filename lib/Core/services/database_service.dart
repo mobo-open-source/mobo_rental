@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'device_user_agent.dart';
+
 /// Service for fetching database lists from Odoo servers.
 ///
 /// Uses an HttpClient with normal TLS certificate verification.
@@ -60,6 +62,7 @@ class DatabaseService {
     try {
       final request = await httpClient.postUrl(uri);
       request.headers.set('Content-Type', 'application/json');
+      request.headers.set(HttpHeaders.userAgentHeader, DeviceUserAgent.value);
       request.write(
         jsonEncode({'jsonrpc': '2.0', 'method': 'call', 'params': {}, 'id': 1}),
       );
@@ -86,6 +89,10 @@ class DatabaseService {
             .map((db) => db.toString())
             .toList();
       }
+      // Odoo itself answers a hidden list with a JSON-RPC AccessDenied error.
+      if (jsonResponse is Map && _isAccessDenied(jsonResponse['error'])) {
+        throw const DatabaseListForbiddenException();
+      }
       return [];
     } finally {
       // Errors are rethrown as they came (not wrapped) so the login screen's
@@ -93,9 +100,21 @@ class DatabaseService {
       httpClient.close(force: true);
     }
   }
+
+  /// Whether a JSON-RPC [error] is Odoo's refusal to list its databases
+  /// (`list_db = False`).
+  static bool _isAccessDenied(Object? error) {
+    final data = error is Map ? error['data'] : null;
+    if (data is! Map) return false;
+    final message = '${data['message']}'.toLowerCase();
+    return '${data['name']}'.contains('AccessDenied') ||
+        message.contains('access denied') ||
+        message.contains('database management functions blocked');
+  }
 }
 
-/// The server refused to list its databases (HTTP 403).
+/// The server refused to list its databases (`list_db = False`): HTTP 403,
+/// or Odoo's JSON-RPC AccessDenied error.
 class DatabaseListForbiddenException implements Exception {
   const DatabaseListForbiddenException();
 

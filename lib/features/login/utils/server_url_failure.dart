@@ -24,9 +24,8 @@ String serverUrlErrorMessage(Object error, {String? scheme}) {
   // The server is reachable and is Odoo, but it hides its database list, so
   // the app cannot offer a database to sign in to.
   if (error is DatabaseListForbiddenException) {
-    return 'This server does not allow listing its databases, so the app '
-        'cannot find the database to sign in to. Ask your administrator to '
-        'enable the database list.';
+    // Odoo's own words for a hidden list with no database it picks.
+    return 'The database manager has been disabled by the administrator';
   }
 
   // TLS first. Pointing https at a plain-HTTP port is the single most common

@@ -1,3 +1,4 @@
+/// A customer as the lists and the customer selector use it.
 class Contact {
   final int id;
   final String name;

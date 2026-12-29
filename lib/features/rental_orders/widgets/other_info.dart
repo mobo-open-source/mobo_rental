@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:mobo_rental/features/rental_orders/models/rental_order_item.dart';
 
+/// The order's "Other Info" tab: sales, invoicing and delivery details.
 class OtherInfoView extends StatelessWidget {
   final RentalOrderItem order;
   final double height;
@@ -243,6 +244,7 @@ class OtherInfoView extends StatelessWidget {
   }
 }
 
+/// Heading of a group in the "Other Info" tab.
 class OtherInfoHeading extends StatelessWidget {
   final String title;
   const OtherInfoHeading({super.key, required this.title});

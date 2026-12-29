@@ -3,10 +3,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:hugeicons/hugeicons.dart';
+import 'package:mobo_rental/Core/services/device_user_agent.dart';
 import 'package:mobo_rental/Core/services/odoo_session_manager.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
+/// Downloads the PDF of a rental order from Odoo.
 class SalePdfService {
   Future<File> downloadRentalOrderPdf(
     int orderId, {
@@ -19,7 +21,7 @@ class SalePdfService {
     }
 
     final String baseUrl = currentSession.serverUrl;
-    final String sessionId = currentSession.sessionId;
+    final String sessionId = await OdooSessionManager.liveSessionId();
 
     final String reportTechnicalName = getSaleReportName(pdfType);
 
@@ -29,7 +31,12 @@ class SalePdfService {
 
     final response = await http.get(
       requestUrl,
-      headers: {'Cookie': 'session_id=$sessionId', 'Accept': 'application/pdf'},
+      headers: {
+        'Cookie': 'session_id=$sessionId',
+        'Accept': 'application/pdf',
+        'User-Agent': DeviceUserAgent.value,
+        ...OdooSessionManager.skipSessionRotationHeader,
+      },
     );
 
     if (response.statusCode == 200 &&
@@ -53,6 +60,7 @@ class SalePdfService {
   }
 }
 
+/// Which report to download.
 enum SalePdfType { quotation, order }
 
 String getSaleReportName(SalePdfType reportType) {

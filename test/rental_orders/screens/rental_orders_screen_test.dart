@@ -12,7 +12,6 @@ import 'package:mobo_rental/features/rental_orders/screens/view_rental_order.dar
 import 'package:mobo_rental/features/rental_orders/models/fetched_order_line_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shimmer/shimmer.dart';
-import 'package:intl/intl.dart';
 import 'package:mobo_rental/shared/search/mobo_search_catalog.dart';
 
 class MockRentalOrderProvider extends ChangeNotifier implements RentalOrderProvider {

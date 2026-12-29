@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:mobo_rental/Core/services/odoo_session_manager.dart';
-import 'package:provider/provider.dart';
 
 /// A provider that manages the information of the currently logged-in user.
 class UserProvider extends ChangeNotifier {

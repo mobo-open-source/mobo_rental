@@ -1,4 +1,3 @@
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:mobo_rental/Core/odoo/odoo_compat.dart';
@@ -6,30 +5,22 @@ import 'package:mobo_rental/shared/widgets/snackbars/custom_snackbar.dart';
 import 'package:mobo_rental/features/customer/providers/customer_provider.dart';
 import 'package:mobo_rental/features/customer/screens/customer_detail_screen.dart';
 import 'package:mobo_rental/features/customer/widgets/customer_list_tile.dart';
-import 'package:mobo_rental/features/dashboard/providers/dashboard_provider.dart';
-import 'package:mobo_rental/features/dashboard/providers/user_provider.dart';
 import 'package:mobo_rental/features/products/provider/product_provider.dart';
-import 'package:mobo_rental/features/products/widgets/date_picker_utils.dart';
-import 'package:mobo_rental/Core/utils/constants/colors.dart';
-import 'package:mobo_rental/Core/Widgets/common/textfrom.dart';
 import 'package:mobo_rental/shared/widgets/mobo/mobo_search_filter_bar.dart';
 import 'package:mobo_rental/shared/widgets/mobo/mobo_filter_sheet.dart';
 import 'package:mobo_rental/shared/widgets/mobo/mobo_list_empty_state.dart';
 import 'package:mobo_rental/shared/widgets/mobo/mobo_grouped_list.dart';
 import 'package:provider/provider.dart';
-import 'dart:convert';
 import 'dart:async';
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
-import 'package:provider/provider.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../shared/widgets/empty_state.dart';
 import 'customer_form_screen.dart';
-import 'package:intl/intl.dart';
 import 'package:mobo_rental/shared/search/customer_search_catalog.dart';
 
+/// The customers, with search, filters and grouping.
 class CustomersScreen extends StatefulWidget {
   final bool autoFocusSearch;
 
@@ -398,15 +389,6 @@ class _CustomersScreenState extends State<CustomersScreen> {
       isDark: isDark,
       imageCache: _imageCache,
       onTap: () async {
-        // // Track as last opened (Customer)
-        // try {
-        //       context,
-        //     ).trackCustomerAccess(
-        //       customerId: id,
-        //       customerName: name,
-        //       customerType: type,
-        //       customerData: Map<String, dynamic>.from(customer),
-        // } catch (_) {}
 
         final result = await Navigator.push(
           context,

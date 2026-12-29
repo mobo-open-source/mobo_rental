@@ -78,7 +78,7 @@ class RentalAccessService {
             'args': [
               [
                 ['name', 'in', requiredModules],
-                ['state', '=', 'installed'],
+                ['state', 'in', ['installed', 'to upgrade']],
               ],
             ],
             'kwargs': const {},
@@ -89,7 +89,7 @@ class RentalAccessService {
             'args': [
               [
                 ['name', 'in', requiredModules],
-                ['state', '=', 'installed'],
+                ['state', 'in', ['installed', 'to upgrade']],
               ],
             ],
             'kwargs': const {},
@@ -101,9 +101,14 @@ class RentalAccessService {
     for (final check in checks) {
       try {
         final result = await check();
-        if ((result is int ? result : 0) > 0) {
+        if (result is! int) {
+          // Not Odoo's count: a maintenance page answered in its place.
+          sawRpcFailure = true;
+        } else if (result > 0) {
           return true;
         }
+      } on SessionEndedException {
+        rethrow;
       } catch (_) {
         sawRpcFailure = true;
       }
@@ -148,6 +153,8 @@ class RentalAccessService {
       dynamic read;
       try {
         read = await OdooSessionManager.safeCallKwWithoutCompany(payload);
+      } on SessionEndedException {
+        rethrow;
       } catch (_) {
         read = await OdooSessionManager.callKwWithCompany(payload);
       }
@@ -158,6 +165,8 @@ class RentalAccessService {
         }
       }
       return false;
+    } on SessionEndedException {
+      rethrow;
     } catch (_) {
       // Fail open: never lock a user out over a transient RPC failure. A
       // genuine denial is re-checked on every login/switch/resume, so it

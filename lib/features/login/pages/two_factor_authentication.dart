@@ -427,6 +427,15 @@ class _TotpPageState extends State<TotpPage> {
     // so the active client is never left pointed at a rejected account.
     final previousSession = await OdooSessionManager.getCurrentSession();
 
+    // Empty when the server picks its own database; the session names it.
+    final database = widget.database.isNotEmpty
+        ? widget.database
+        : '${sessionInfo['db'] ?? ''}';
+    if (database.isEmpty) {
+      _fail('Sign-in could not be completed. Please try again.');
+      return false;
+    }
+
     // Held in memory only until the checks below pass. Nothing about this
     // account — not the session, not its password — reaches the device
     // before this app has agreed it can be used.
@@ -436,7 +445,7 @@ class _TotpPageState extends State<TotpPage> {
     try {
       success = await OdooSessionManager.loginAndSaveSession(
         serverUrl: widget.serverUrl,
-        database: widget.database,
+        database: database,
         userLogin: widget.username.trim(),
         password: widget.password.trim(),
         sessionId: sessionId,
@@ -504,12 +513,12 @@ class _TotpPageState extends State<TotpPage> {
     await prefs.remove('logoutAction');
     await SecureStorageService.instance.storeSessionId(
       SecureStorageService.currentSessionKey,
-      sessionId,
+      OdooSessionManager.latestSessionId(sessionId),
     );
     await prefs.remove('sessionId');
     await prefs.setString('username', widget.username);
     await prefs.setString('url', widget.serverUrl);
-    await prefs.setString('database', widget.database);
+    await prefs.setString('database', database);
     await prefs.setBool('logoutAction', false);
     await prefs.setBool('isLoggedIn', true);
     await prefs.setInt('loginTimestamp', DateTime.now().millisecondsSinceEpoch);

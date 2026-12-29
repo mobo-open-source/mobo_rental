@@ -1,17 +1,12 @@
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:intl/intl.dart';
-import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:mobo_rental/shared/widgets/loaders/detail_skeleton.dart';
-import 'package:mobo_rental/Core/Widgets/common/alert_dialog.dart';
 import 'package:mobo_rental/Core/Widgets/common/icons.dart';
-import 'package:mobo_rental/Core/Widgets/common/loading_dialog.dart';
 import 'package:mobo_rental/features/rental_orders/providers/create_rental_provider.dart';
 import 'package:mobo_rental/features/rental_orders/providers/rental_order_provider.dart';
 import 'package:mobo_rental/features/rental_orders/screens/create_rental_order.dart';
-import 'package:mobo_rental/features/rental_orders/service/pdf_service_custom.dart';
 import 'package:mobo_rental/features/rental_orders/widgets/orde_line.dart';
 import 'package:mobo_rental/features/rental_orders/widgets/other_info.dart';
 import 'package:mobo_rental/features/rental_orders/widgets/quoute_builder_widget.dart';
@@ -22,6 +17,7 @@ import 'package:mobo_rental/features/rental_orders/widgets/smart_button.dart';
 import 'package:provider/provider.dart';
 import 'package:mobo_rental/shared/search/rental_order_search_catalog.dart';
 
+/// One rental order with its lines, details and actions.
 class ViewRentalOrder extends StatefulWidget {
   final int orderID;
   final String states;

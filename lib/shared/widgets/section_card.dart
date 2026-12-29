@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobo_rental/shared/design/mobo_tokens.dart';
 
+/// A titled card that groups related settings or details.
 class SectionCard extends StatelessWidget {
   final String title;
   final List<List<dynamic>> icon;
@@ -30,7 +31,6 @@ class SectionCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: cardColor,
         borderRadius: BorderRadius.circular(12),
-        // border: Border.all(color: borderColor),
         boxShadow: [
           // Light follows the CRM card; dark follows the billing app's softer,
           // wider shadow.

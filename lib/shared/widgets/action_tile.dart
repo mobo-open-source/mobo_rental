@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 
+/// A row with an icon, a title and an action when it is tapped.
 class ActionTile extends StatelessWidget {
   final String title;
   final String subtitle;

@@ -16,6 +16,7 @@ import 'package:provider/provider.dart';
 import '../widgets/dashboard_greeting_card.dart';
 import '../../../shared/widgets/odoo_avatar.dart';
 
+/// The home tab: rental figures, today's orders and recent activity.
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
 

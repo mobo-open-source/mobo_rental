@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+/// Moves a highlight across [child] while content is loading.
 class Shimmer extends StatefulWidget {
   final Widget child;
   final Duration duration;
@@ -62,6 +63,7 @@ class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
   }
 }
 
+/// Shifts the highlight of a [Shimmer] sideways.
 class _SlidingGradientTransform extends GradientTransform {
   final double slidePercent;
   const _SlidingGradientTransform({required this.slidePercent});
@@ -76,6 +78,7 @@ class _SlidingGradientTransform extends GradientTransform {
   }
 }
 
+/// A grey box in place of content that is loading.
 class SkeletonBox extends StatelessWidget {
   final double height;
   final double width;
@@ -100,6 +103,7 @@ class SkeletonBox extends StatelessWidget {
   }
 }
 
+/// A grey line in place of text that is loading.
 class SkeletonLine extends StatelessWidget {
   final double width;
   final double height;

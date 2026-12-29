@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobo_rental/features/login/pages/credentials_screen.dart';
 import 'package:mobo_rental/features/login/providers/login_provider.dart';
-import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // Mock LoginProvider to avoid network calls

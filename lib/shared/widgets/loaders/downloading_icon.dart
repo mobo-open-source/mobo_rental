@@ -16,6 +16,9 @@ class DownloadingIcon extends StatelessWidget {
       width: size,
       height: size,
       fit: BoxFit.contain,
+      // The dialog still shows an icon when the animation file is missing.
+      errorBuilder: (_, _, _) =>
+          Icon(Icons.download_rounded, size: size, color: color),
       delegates: LottieDelegates(
         values: [
           ValueDelegate.color(const ['**', 'Stroke 1', 'Color'], value: color),

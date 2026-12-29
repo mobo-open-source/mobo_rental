@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:mobo_rental/Core/utils/constants/theme/app_theme.dart';
 
+/// One customer in a list, with photo, contact details and an optional
+/// menu.
 class CustomerListTile extends StatelessWidget {
   final Map<String, dynamic> customer;
   final VoidCallback? onTap;

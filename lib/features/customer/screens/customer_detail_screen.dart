@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:developer';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -24,12 +23,12 @@ import 'package:android_intent_plus/android_intent.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'dart:math' as math;
 import 'customer_form_screen.dart';
 import 'package:latlong2/latlong.dart';
 
+/// One customer with contact details, location and rental orders.
 class CustomerDetailsScreen extends StatefulWidget {
   final Map<String, dynamic>? customer;
   final bool isEditing;
@@ -57,7 +56,6 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
   late TextEditingController _commentController = TextEditingController();
   late TextEditingController _jobPositionController = TextEditingController();
 
-  // late TextEditingController _creditLimitController = TextEditingController();
   late TextEditingController _industryController = TextEditingController();
   late TextEditingController _companyNameController = TextEditingController();
   late TextEditingController _languageController = TextEditingController();
@@ -810,12 +808,6 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                         icon: Icons.factory_outlined,
                       ),
 
-                      //   label: 'Credit Limit',
-                      //   value: _creditLimitController.text,
-                      //   controller: _creditLimitController,
-                      //   keyboardType: TextInputType.number,
-                      //   icon: Icons.account_balance_wallet_outlined,
-                      // ),
                     ],
 
                     const SizedBox(height: 20),
@@ -2932,8 +2924,6 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                         _paymentTermsController.text,
                         HugeIcons.strokeRoundedInvoice01,
                       ),
-                      //   'Credit Limit',
-                      // ),
                       _buildInfoRow(
                         'Currency',
                         widget.customer?['currency_id'] is List

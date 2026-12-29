@@ -1,3 +1,4 @@
+/// A company the user may work in.
 class Company {
   final int id;
   final String name;

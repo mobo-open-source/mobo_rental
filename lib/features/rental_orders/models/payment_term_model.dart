@@ -1,3 +1,4 @@
+/// A payment term that can be set on an order.
 class PaymentTerm {
   final int id;
   final String name;

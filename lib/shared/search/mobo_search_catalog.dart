@@ -29,6 +29,7 @@ class MoboFilterContext {
   }
 }
 
+/// Builds the Odoo domain conditions of a filter.
 typedef MoboFilterLeaves = List<List<dynamic>> Function(MoboFilterContext ctx);
 
 /// One of Odoo's own search-view filters.

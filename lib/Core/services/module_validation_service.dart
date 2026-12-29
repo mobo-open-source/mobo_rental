@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'odoo_session_manager.dart';
 
@@ -56,7 +55,7 @@ class ModuleValidationService {
         'args': [
           [
             ['name', '=', moduleName],
-            ['state', '=', 'installed'],
+            ['state', 'in', ['installed', 'to upgrade']],
           ],
         ],
         'kwargs': {},

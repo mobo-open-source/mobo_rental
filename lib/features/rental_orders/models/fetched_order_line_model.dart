@@ -1,5 +1,6 @@
 import 'package:mobo_rental/features/rental_orders/models/tax_model.dart';
 
+/// An order line as Odoo returns it.
 class FetchedOrderLineModel {
   final int orderLineId;
   final int productId;

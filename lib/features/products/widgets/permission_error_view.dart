@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 
+/// Says that the user may not see this data, with a retry button.
 class PermissionErrorView extends StatelessWidget {
   final String title;
   final String message;
